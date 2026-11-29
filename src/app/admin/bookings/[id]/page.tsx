@@ -1962,20 +1962,10 @@ export default function OrderDetailPage() {
                       ) : (
                         <>
                           <div className="text-right">
-                            {isDiscounted && catalogUnitPrice > 0 && (
-                              <span className="text-xs text-gray-400 line-through mr-1.5 block sm:inline">
-                                ₹{catalogUnitPrice.toFixed(2)}
-                              </span>
-                            )}
                             <span className="text-gray-700 font-bold">₹{itemUnitPrice.toFixed(2)}</span>
                           </div>
                           <span className="text-gray-400 font-semibold">×{itemQty}</span>
                           <div className="text-right">
-                            {isDiscounted && (
-                              <span className="text-xs text-gray-400 line-through block font-normal">
-                                ₹{catalogLineTotalWithGst.toFixed(2)}
-                              </span>
-                            )}
                             <span className="font-black text-gray-900 text-base">₹{itemLineEffective.toFixed(2)}</span>
                           </div>
                         </>
@@ -2025,22 +2015,9 @@ export default function OrderDetailPage() {
 
               <div className="space-y-2.5 pt-1 text-sm text-gray-600">
                 <div className="flex justify-between items-center">
-                  <span className="text-gray-500">Tariff Subtotal</span>
-                  <span className="font-medium text-gray-900">₹{baseItemsSubtotal.toFixed(2)}</span>
+                  <span className="text-gray-500">Subtotal</span>
+                  <span className="font-medium text-gray-900">₹{itemsSubtotal.toFixed(2)}</span>
                 </div>
-                {discountTotal > 0 && (
-                  <div className="flex justify-between items-center text-emerald-700 font-bold bg-emerald-50 px-2.5 py-1.5 rounded-lg border border-emerald-200">
-                    <span className="flex items-center gap-1.5 text-xs">
-                      <span>🏷️ Coupon Discount</span>
-                      {(booking.applied_coupon || orderItems.find(i => i.applied_coupon)?.applied_coupon) && (
-                        <span className="font-mono bg-emerald-200/80 text-emerald-950 px-1.5 py-0.5 rounded text-[11px] font-black border border-emerald-300">
-                          {booking.applied_coupon || orderItems.find(i => i.applied_coupon)?.applied_coupon}
-                        </span>
-                      )}
-                    </span>
-                    <span>-₹{discountTotal.toFixed(2)}</span>
-                  </div>
-                )}
                 <div className="flex justify-between items-center">
                   <span className="text-gray-500">Shipping / Desk Booking</span>
                   <span className="text-green-600 font-bold">Free</span>

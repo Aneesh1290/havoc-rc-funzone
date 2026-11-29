@@ -1389,14 +1389,11 @@ export default function OrderDetailPage() {
                     <div className="flex items-center gap-2">
                       <span className="text-base">⭐</span>
                       <span className="text-xs font-black uppercase tracking-wider text-amber-950">
-                        VIP Offer Wristband Activated
+                        VIP Offer Wristband / Discount Pass Activated
                       </span>
                     </div>
                     <p className="text-xs text-amber-900 font-medium">
-                      Customer applied promotional band coupon code: <strong className="font-mono font-black text-amber-950 text-sm px-2 py-0.5 rounded bg-amber-200/80 border border-amber-300">{couponCode}</strong>
-                    </p>
-                    <p className="text-[11px] text-amber-800">
-                      VIP band inventory was automatically deducted. Please hand over the designated VIP wristband upon desk check-in.
+                      Customer redeemed promotional pass code: <strong className="font-mono font-black text-amber-950 text-sm px-2 py-0.5 rounded bg-amber-200/80 border border-amber-300">{couponCode}</strong>
                     </p>
                   </div>
                   <div className="shrink-0">
@@ -1960,29 +1957,31 @@ export default function OrderDetailPage() {
                           </span>
                         </div>
                       ) : (
-                        <>
-                          <div className="text-right">
-                            {isDiscounted && catalogUnitPrice > 0 && (
-                              <span className="text-xs text-gray-400 line-through mr-1.5 block sm:inline font-mono">
-                                ₹{catalogUnitPrice.toFixed(2)}
+                        <div className="flex flex-col items-end gap-1.5">
+                          <div className="flex items-center gap-4 sm:gap-6 text-sm">
+                            <div className="text-right">
+                              {isDiscounted && catalogUnitPrice > 0 && (
+                                <span className="text-xs text-slate-400 line-through mr-1.5 font-mono">
+                                  ₹{catalogUnitPrice.toFixed(2)}
+                                </span>
+                              )}
+                              <span className={`font-mono font-bold ${isDiscounted ? "text-emerald-600 font-extrabold text-sm sm:text-base" : "text-gray-900"}`}>
+                                ₹{itemUnitPrice.toFixed(2)}
                               </span>
-                            )}
-                            <span className="text-gray-900 font-black text-sm sm:text-base font-mono">
-                              ₹{itemUnitPrice.toFixed(2)}
-                            </span>
-                          </div>
-                          <span className="text-gray-400 font-bold text-xs sm:text-sm font-mono">×{itemQty}</span>
-                          <div className="text-right">
-                            {isDiscounted && (
-                              <span className="text-xs text-gray-400 line-through block font-normal font-mono">
-                                ₹{catalogLineTotalWithGst.toFixed(2)}
+                            </div>
+                            <span className="text-gray-400 font-bold text-xs sm:text-sm font-mono">× {itemQty}</span>
+                            <div className="text-right">
+                              <span className="font-heading font-black text-[#0d1b2a] text-base sm:text-lg font-mono">
+                                ₹{itemLineEffective.toFixed(2)}
                               </span>
-                            )}
-                            <span className="font-heading font-black text-[#0d1b2a] text-base sm:text-lg font-mono">
-                              ₹{itemLineEffective.toFixed(2)}
-                            </span>
+                            </div>
                           </div>
-                        </>
+                          {isDiscounted && catalogUnitPrice > 0 && (
+                            <span className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded font-semibold font-mono">
+                              Catalog: ₹{catalogUnitPrice.toFixed(2)} (Promo applied)
+                            </span>
+                          )}
+                        </div>
                       )}
 
                       {/* Delete / Remove Product Button */}

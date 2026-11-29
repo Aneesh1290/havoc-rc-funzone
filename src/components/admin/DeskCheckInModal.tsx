@@ -1876,8 +1876,11 @@ export default function DeskCheckInModal({
                                         </span>
                                       )}
 
-                                      {/* Sub-Category Band Badge (if configured) */}
+                                      {/* Sub-Category Band Badge (if configured and not standard Participant) */}
                                       {(() => {
+                                        const cleanName = (session.ticket_name || "").toUpperCase().replace(/[_\s-]+/g, "");
+                                        if (cleanName === "PARTICIPANT") return null;
+
                                         const catBand = matchSubcategoryBand(session.ticket_name);
                                         if (catBand) {
                                           const badgeStyle = getWristbandBadgeStyle(catBand.color_hex);
@@ -1890,8 +1893,11 @@ export default function DeskCheckInModal({
                                         return null;
                                       })()}
 
-                                      {/* Ticket Type Wristband Assignment in Check-In session */}
-                                      {!isCanceled && (
+                                      {/* Ticket Type Wristband Assignment in Check-In session (Participant has no band) */}
+                                      {!isCanceled && !(() => {
+                                        const cleanName = (session.ticket_name || "").toUpperCase().replace(/[_\s-]+/g, "");
+                                        return cleanName === "PARTICIPANT";
+                                      })() && (
                                         editingCategoryBandId === session.id ? (
                                           <div className="inline-flex flex-col gap-1 bg-white border border-indigo-400 rounded-lg p-2 shadow-sm min-w-[220px]">
                                             <div className="flex items-center justify-between text-[9px] font-bold text-gray-700 uppercase tracking-wide border-b border-gray-100 pb-1">

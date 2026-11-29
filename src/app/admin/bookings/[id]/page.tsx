@@ -1962,11 +1962,25 @@ export default function OrderDetailPage() {
                       ) : (
                         <>
                           <div className="text-right">
-                            <span className="text-gray-700 font-bold">₹{itemUnitPrice.toFixed(2)}</span>
+                            {isDiscounted && catalogUnitPrice > 0 && (
+                              <span className="text-xs text-gray-400 line-through mr-1.5 block sm:inline font-mono">
+                                ₹{catalogUnitPrice.toFixed(2)}
+                              </span>
+                            )}
+                            <span className="text-gray-900 font-black text-sm sm:text-base font-mono">
+                              ₹{itemUnitPrice.toFixed(2)}
+                            </span>
                           </div>
-                          <span className="text-gray-400 font-semibold">×{itemQty}</span>
+                          <span className="text-gray-400 font-bold text-xs sm:text-sm font-mono">×{itemQty}</span>
                           <div className="text-right">
-                            <span className="font-black text-gray-900 text-base">₹{itemLineEffective.toFixed(2)}</span>
+                            {isDiscounted && (
+                              <span className="text-xs text-gray-400 line-through block font-normal font-mono">
+                                ₹{catalogLineTotalWithGst.toFixed(2)}
+                              </span>
+                            )}
+                            <span className="font-heading font-black text-[#0d1b2a] text-base sm:text-lg font-mono">
+                              ₹{itemLineEffective.toFixed(2)}
+                            </span>
                           </div>
                         </>
                       )}

@@ -807,6 +807,7 @@ export function upgradeBookingItem(params: {
   bookingItemId: number;
   targetTicketId: number;
   paymentConfirmed?: boolean;
+  paymentAction?: 'collect' | 'link' | 'complimentary';
   paymentMode?: string;
   paymentRef?: string;
   customDiffAmount?: number | null;
@@ -832,17 +833,31 @@ export function upgradeBookingItem(params: {
   const qty = Math.max(1, current.quantity || 1);
   const targetPrice = Number(target.price || 0);
 
-  // When upgrading without taking payment, preserve existing total amount and payment status
   const currentTotalAmount = Number(current.total_amount || 0);
   const targetStandardLineTotal = Math.round(targetPrice * qty * 1.18);
-  const hasCustomDiff = params.customDiffAmount !== undefined && params.customDiffAmount !== null;
-  const lineDiffWithGst = hasCustomDiff ? Number(params.customDiffAmount) : 0;
+  const action = params.paymentAction || 'complimentary';
+  const diffAmount = Math.max(0, Number(params.customDiffAmount ?? 0));
 
-  const newTotalAmount = hasCustomDiff
-    ? (currentTotalAmount + lineDiffWithGst)
-    : (currentTotalAmount > 0 ? currentTotalAmount : targetStandardLineTotal);
+  let newTotalAmount = currentTotalAmount > 0 ? currentTotalAmount : targetStandardLineTotal;
+  let newPaymentStatus = current.payment_status || 'Paid';
+  let newPaymentRef = current.payment_ref || null;
+  let tagNote = `[Upgraded from ${current.current_ticket_name} to ${target.name} (Qty ${qty}) - Complimentary / ₹0 extra]`;
 
-  const newPaymentStatus = current.payment_status || 'Paid';
+  if (action === 'collect' && diffAmount > 0) {
+    newTotalAmount = currentTotalAmount + diffAmount;
+    const prevLower = (current.payment_status || '').toLowerCase();
+    newPaymentStatus = prevLower === 'unpaid' ? 'Partially paid' : 'Paid';
+    const modeStr = params.paymentMode || 'Desk';
+    const refPart = params.paymentRef ? ` (${params.paymentRef.trim()})` : '';
+    const upgradeRefText = `Upgrade ${modeStr}${refPart}: +₹${diffAmount}`;
+    newPaymentRef = current.payment_ref ? `${current.payment_ref} | ${upgradeRefText}` : upgradeRefText;
+    tagNote = `[Upgraded from ${current.current_ticket_name} to ${target.name} (Qty ${qty}): +₹${diffAmount} collected via ${modeStr}${refPart}]`;
+  } else if (action === 'link' && diffAmount > 0) {
+    newTotalAmount = currentTotalAmount + diffAmount;
+    const prevLower = (current.payment_status || '').toLowerCase();
+    newPaymentStatus = prevLower === 'paid' ? 'Partially paid' : (current.payment_status || 'Unpaid');
+    tagNote = `[Upgraded from ${current.current_ticket_name} to ${target.name} (Qty ${qty}): +₹${diffAmount} due via Payment Link]`;
+  }
 
   // Handle simulator perk: if passed, update; if target has no simulator perk and was not specified, clear it
   let simNameVal = current.simulator_name;
@@ -858,15 +873,12 @@ export function upgradeBookingItem(params: {
     simSlotVal = null;
   }
 
-  const tagNote = hasCustomDiff
-    ? `[Upgraded from ${current.current_ticket_name} to ${target.name} (Qty ${qty}): diff ₹${lineDiffWithGst}]`
-    : `[Upgraded from ${current.current_ticket_name} to ${target.name} (Qty ${qty}) - No payment collected]`;
-
   db.prepare(`
     UPDATE bookings 
     SET ticket_id = ?,
         total_amount = ?,
         payment_status = ?,
+        payment_ref = ?,
         category_wristband_number = NULL, -- Reset category wristband so staff issues upgraded band
         simulator_name = ?,
         simulator_slot = ?,
@@ -879,6 +891,7 @@ export function upgradeBookingItem(params: {
     target.id,
     newTotalAmount,
     newPaymentStatus,
+    newPaymentRef,
     simNameVal,
     simSlotVal,
     tagNote,
@@ -891,8 +904,9 @@ export function upgradeBookingItem(params: {
     previousTicket: current.current_ticket_name,
     upgradedTicket: target.name,
     unitDifference: 0,
-    totalDifferenceWithGst: lineDiffWithGst,
+    totalDifferenceWithGst: action === 'complimentary' ? 0 : diffAmount,
     newTotalAmount,
+    newPaymentStatus,
     simulatorName: simNameVal,
     simulatorSlot: simSlotVal
   };

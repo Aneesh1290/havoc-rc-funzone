@@ -1,5 +1,6 @@
 "use server";
 
+import crypto from "crypto";
 import {
   initDB,
   getTickets,
@@ -82,7 +83,8 @@ import {
   upgradeBookingItem,
   updateBookingItemSimulator,
   updateBookingScheduleAndContact,
-  clearBookingReschedule
+  clearBookingReschedule,
+  createDeskPaymentLink
 } from "@/lib/db";
 import {
   getTakenSimulatorSlots,
@@ -98,7 +100,7 @@ import {
 } from "@/lib/simulator-db";
 import { formatOrderNumber } from "@/lib/order-utils";
 import { sendBookingConfirmationEmail } from "@/lib/email";
-import { sendBookingConfirmationWhatsApp, notifyAdminsBookingWhatsApp } from "@/lib/whatsapp";
+import { sendBookingConfirmationWhatsApp, notifyAdminsBookingWhatsApp, sendPaymentLinkWhatsApp } from "@/lib/whatsapp";
 import { checkSessionAction } from "@/app/login/actions";
 import { hasUserPermission } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
@@ -887,9 +889,11 @@ export async function upgradeBookingItemAction(params: {
   bookingItemId: number;
   targetTicketId: number;
   paymentConfirmed?: boolean;
+  paymentAction?: 'collect' | 'link' | 'complimentary';
   paymentMode?: string;
   paymentRef?: string;
   customDiffAmount?: number | null;
+  sendWhatsApp?: boolean;
   simulatorName?: string | null;
   simulatorSlot?: string | null;
 }) {
@@ -930,9 +934,78 @@ export async function upgradeBookingItemAction(params: {
       }
     }
 
+    // If paymentAction === 'link' and extra amount > 0, generate a dedicated Desk Payment Link for the difference
+    let paymentLinkData: {
+      token: string;
+      paymentUrl: string;
+      waMeUrl?: string;
+      waAutoSent: boolean;
+      amount: number;
+    } | undefined;
+
+    const diffAmount = Math.max(0, Number(params.customDiffAmount ?? 0));
+    if (params.paymentAction === 'link' && diffAmount > 0) {
+      const token = crypto.randomBytes(16).toString("hex");
+      const rawPhone = (bookingRow?.customer_phone || "").trim();
+      const digitsOnlyPhone = rawPhone.replace(/\D/g, "");
+      const cleanMobile = digitsOnlyPhone.length >= 10 ? digitsOnlyPhone.slice(-10) : (digitsOnlyPhone || "9999999999");
+
+      createDeskPaymentLink({
+        token,
+        customer_name: bookingRow?.customer_name || "Customer",
+        customer_phone: cleanMobile,
+        country_code: "+91",
+        total_amount: diffAmount,
+        booking_ids: [params.bookingItemId],
+      });
+
+      const returnBase = process.env.ICICI_RETURN_BASE
+        || process.env.NEXT_PUBLIC_APP_URL
+        || "https://havocrcfunzone.in";
+      const paymentUrl = `${returnBase}/pay/${token}`;
+      const brandName = getSiteSetting("desk_payment_brand_name", "Havoc RC Fun Zone");
+
+      let waMeUrl: string | undefined;
+      if (digitsOnlyPhone.length >= 7) {
+        const fullDigits = digitsOnlyPhone.length === 10 ? `91${digitsOnlyPhone}` : digitsOnlyPhone;
+        const waText = `Hi ${bookingRow?.customer_name || 'there'}! Here is your upgrade payment link for ₹${diffAmount.toLocaleString("en-IN")} (${result.upgradedTicket}) on order ${orderCode} from ${brandName}: ${paymentUrl}`;
+        waMeUrl = `https://wa.me/${fullDigits}?text=${encodeURIComponent(waText)}`;
+      }
+
+      let waAutoSent = false;
+      if (params.sendWhatsApp && digitsOnlyPhone.length >= 7) {
+        try {
+          const waRes = await sendPaymentLinkWhatsApp({
+            customerName: bookingRow?.customer_name || "Customer",
+            customerPhone: cleanMobile,
+            countryCode: "+91",
+            totalAmount: diffAmount,
+            paymentUrl,
+            brandName,
+            bookingDate: bookingRow?.booking_date,
+            timeSlot: bookingRow?.time_slot,
+            orderSummary: `Upgrade to ${result.upgradedTicket} (Diff ₹${diffAmount.toLocaleString("en-IN")})`,
+            orderId: orderCode
+          });
+          waAutoSent = Boolean(waRes?.success);
+        } catch (waErr) {
+          console.error("Upgrade payment link WhatsApp error:", waErr);
+        }
+      }
+
+      paymentLinkData = {
+        token,
+        paymentUrl,
+        waMeUrl,
+        waAutoSent,
+        amount: diffAmount
+      };
+    }
+
     revalidatePath('/admin/bookings');
     revalidatePath(`/admin/bookings/${params.orderNumber}`);
-    return { ...result };
+    revalidatePath('/admin/payment-links');
+    return { ...result, paymentLink: paymentLinkData };
   } catch (err: any) {
     return { success: false, error: err.message || "Failed to upgrade package." };
   }

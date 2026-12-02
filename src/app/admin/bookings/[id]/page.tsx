@@ -132,6 +132,20 @@ export default function OrderDetailPage() {
   const [isSubmittingUpgrade, setIsSubmittingUpgrade] = useState(false);
   const [upgradeError, setUpgradeError] = useState<string | null>(null);
 
+  // Upgrade Payment State
+  const [upgradePaymentAction, setUpgradePaymentAction] = useState<'collect' | 'link' | 'complimentary'>('collect');
+  const [upgradeDiffAmount, setUpgradeDiffAmount] = useState<string>("0");
+  const [upgradePaymentMode, setUpgradePaymentMode] = useState<'UPI' | 'Cash' | 'Card'>('UPI');
+  const [upgradePaymentRef, setUpgradePaymentRef] = useState<string>("");
+  const [upgradeSendWhatsApp, setUpgradeSendWhatsApp] = useState<boolean>(true);
+  const [upgradeLinkResult, setUpgradeLinkResult] = useState<{
+    paymentUrl: string;
+    waMeUrl?: string;
+    amount: number;
+    waAutoSent?: boolean;
+  } | null>(null);
+  const [upgradeLinkCopied, setUpgradeLinkCopied] = useState<boolean>(false);
+
   // VIP Simulator Perk state for Upgrade & item assignment
   const [availableSimulators, setAvailableSimulators] = useState<Array<{ id: number | string; name: string; category?: string }>>([]);
   const [takenSimSlotsMap, setTakenSimSlotsMap] = useState<Record<string, string[]>>({});
@@ -399,12 +413,30 @@ export default function OrderDetailPage() {
     });
   }, [targetUpgradeTicketId, isUpgradeModalOpen, upgradingItem, upgradeTicketsList, availableSimulators, booking?.booking_date]);
 
+  // Auto-calculate upgrade price difference when target ticket changes
+  useEffect(() => {
+    if (!isUpgradeModalOpen || !upgradingItem || !targetUpgradeTicketId) return;
+    const selectedTarget = upgradeTicketsList.find(t => t.id === Number(targetUpgradeTicketId));
+    if (!selectedTarget) return;
+    const qty = Math.max(1, upgradingItem.quantity || 1);
+    const targetStandardTotal = Math.round(Number(selectedTarget.price || 0) * qty * 1.18);
+    const currentTotal = Number(upgradingItem.total_amount || 0);
+    const diff = Math.max(0, targetStandardTotal - currentTotal);
+    setUpgradeDiffAmount(String(diff));
+    setUpgradePaymentAction(diff > 0 ? 'collect' : 'complimentary');
+  }, [targetUpgradeTicketId, isUpgradeModalOpen, upgradingItem, upgradeTicketsList]);
+
   // Upgrade Handlers
   const handleOpenUpgradeModal = async (item: any) => {
     setUpgradingItem(item);
     setUpgradeError(null);
     setUpgradeSimChoice("now");
     setShowAllUpgradeSlots(false);
+    setUpgradeLinkResult(null);
+    setUpgradeLinkCopied(false);
+    setUpgradePaymentRef("");
+    setUpgradePaymentMode("UPI");
+    setUpgradeSendWhatsApp(true);
     setIsUpgradeModalOpen(true);
     try {
       const [allTickets, simList] = await Promise.all([
@@ -497,12 +529,24 @@ export default function OrderDetailPage() {
         }
       }
 
+      const parsedDiff = Math.max(0, Number(upgradeDiffAmount) || 0);
+      if (upgradePaymentAction !== 'complimentary' && parsedDiff <= 0) {
+        setUpgradeError("Extra payment amount must be greater than ₹0, or select 'Complimentary (₹0 Extra)'.");
+        setIsSubmittingUpgrade(false);
+        return;
+      }
+
       const targetOrderNum = booking.order_number || booking.id;
-      const res = await upgradeBookingItemAction({
+      const res: any = await upgradeBookingItemAction({
         orderNumber: targetOrderNum,
         bookingItemId: upgradingItem.id,
         targetTicketId: Number(targetUpgradeTicketId),
-        paymentConfirmed: true,
+        paymentConfirmed: upgradePaymentAction === 'collect',
+        paymentAction: upgradePaymentAction,
+        paymentMode: upgradePaymentAction === 'collect' ? upgradePaymentMode : undefined,
+        paymentRef: upgradePaymentAction === 'collect' ? upgradePaymentRef : undefined,
+        customDiffAmount: upgradePaymentAction === 'complimentary' ? 0 : parsedDiff,
+        sendWhatsApp: upgradePaymentAction === 'link' ? upgradeSendWhatsApp : false,
         simulatorName: simNameToSend,
         simulatorSlot: simSlotToSend
       });
@@ -512,9 +556,14 @@ export default function OrderDetailPage() {
         return;
       }
 
-      setIsUpgradeModalOpen(false);
-      setUpgradingItem(null);
       await loadBooking();
+
+      if (res.paymentLink) {
+        setUpgradeLinkResult(res.paymentLink);
+      } else {
+        setIsUpgradeModalOpen(false);
+        setUpgradingItem(null);
+      }
     } catch (err: any) {
       setUpgradeError(err.message || "Failed to process upgrade.");
     } finally {
@@ -2852,22 +2901,185 @@ export default function OrderDetailPage() {
                 );
               })()}
 
-              {/* Upgrade Summary Notice (No Payment Needed) */}
-              <div className="p-3.5 bg-emerald-50/80 rounded-xl border border-emerald-200 text-xs flex items-center justify-between text-emerald-950">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
-                    <Check className="w-4 h-4 font-black" />
+              {/* Upgrade Payment & Price Difference */}
+              {upgradeLinkResult ? (
+                <div className="p-4 bg-emerald-50 rounded-2xl border border-emerald-200 space-y-3 text-xs">
+                  <div className="flex items-center gap-2 text-emerald-900 font-black text-sm">
+                    <Check className="w-5 h-5 text-emerald-600" />
+                    <span>Upgrade Applied! Payment Link Ready (₹{upgradeLinkResult.amount.toLocaleString("en-IN")})</span>
                   </div>
-                  <div>
-                    <span className="font-extrabold text-xs block">
-                      Upgrading to {selectedTarget ? selectedTarget.name.replace("_", " ") : "Selected Package"}
-                    </span>
-                    <span className="text-[11px] text-emerald-800">
-                      No payment is taken for upgrades. Existing booking payment status is retained.
-                    </span>
+                  <p className="text-emerald-800 text-[11px]">
+                    {upgradeLinkResult.waAutoSent
+                      ? "The payment link was automatically sent to the customer via WhatsApp. The order is marked Partially Paid until this balance is cleared."
+                      : "Share the payment link below with the customer. The order is marked Partially Paid until this balance is cleared."}
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      readOnly
+                      value={upgradeLinkResult.paymentUrl}
+                      className="flex-grow bg-white border border-emerald-300 rounded-lg px-2.5 py-1.5 text-[11px] font-mono text-gray-800 select-all"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(upgradeLinkResult.paymentUrl);
+                        setUpgradeLinkCopied(true);
+                        setTimeout(() => setUpgradeLinkCopied(false), 2000);
+                      }}
+                      className="px-3 py-1.5 bg-white border border-emerald-300 hover:bg-emerald-100 text-emerald-800 rounded-lg font-bold text-[11px] shrink-0"
+                    >
+                      {upgradeLinkCopied ? "Copied!" : "Copy"}
+                    </button>
                   </div>
+                  {upgradeLinkResult.waMeUrl && (
+                    <a
+                      href={upgradeLinkResult.waMeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs"
+                    >
+                      <span>Send via WhatsApp Web ↗</span>
+                    </a>
+                  )}
                 </div>
-              </div>
+              ) : (
+                <div className="p-4 bg-indigo-50/50 rounded-2xl border border-indigo-200/80 space-y-3.5 text-xs">
+                  <div className="flex items-center justify-between border-b border-indigo-100 pb-2">
+                    <div>
+                      <span className="font-black text-gray-900 text-xs uppercase tracking-wide block">
+                        Extra Payment for Upgrade
+                      </span>
+                      <span className="text-[11px] text-gray-500">
+                        Current: ₹{Number(upgradingItem.total_amount || 0).toLocaleString("en-IN")} &rarr; New Package (incl. GST): ₹
+                        {selectedTarget ? Math.round(Number(selectedTarget.price || 0) * currentQty * 1.18).toLocaleString("en-IN") : 0}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* 3 Action Modes */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <label
+                      onClick={() => setUpgradePaymentAction("collect")}
+                      className={`flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition-all ${
+                        upgradePaymentAction === "collect"
+                          ? "border-indigo-600 bg-white shadow-xs font-bold text-indigo-950 ring-1 ring-indigo-500"
+                          : "border-gray-200 bg-white/60 text-gray-600 hover:bg-white"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="upgradePaymentAction"
+                        checked={upgradePaymentAction === "collect"}
+                        onChange={() => setUpgradePaymentAction("collect")}
+                        className="text-indigo-600 focus:ring-indigo-500"
+                      />
+                      <span>Collect at Desk</span>
+                    </label>
+
+                    <label
+                      onClick={() => setUpgradePaymentAction("link")}
+                      className={`flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition-all ${
+                        upgradePaymentAction === "link"
+                          ? "border-indigo-600 bg-white shadow-xs font-bold text-indigo-950 ring-1 ring-indigo-500"
+                          : "border-gray-200 bg-white/60 text-gray-600 hover:bg-white"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="upgradePaymentAction"
+                        checked={upgradePaymentAction === "link"}
+                        onChange={() => setUpgradePaymentAction("link")}
+                        className="text-indigo-600 focus:ring-indigo-500"
+                      />
+                      <span>Payment Link</span>
+                    </label>
+
+                    <label
+                      onClick={() => setUpgradePaymentAction("complimentary")}
+                      className={`flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition-all ${
+                        upgradePaymentAction === "complimentary"
+                          ? "border-emerald-600 bg-white shadow-xs font-bold text-emerald-950 ring-1 ring-emerald-500"
+                          : "border-gray-200 bg-white/60 text-gray-600 hover:bg-white"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="upgradePaymentAction"
+                        checked={upgradePaymentAction === "complimentary"}
+                        onChange={() => setUpgradePaymentAction("complimentary")}
+                        className="text-emerald-600 focus:ring-emerald-500"
+                      />
+                      <span>Complimentary (₹0)</span>
+                    </label>
+                  </div>
+
+                  {upgradePaymentAction === "complimentary" ? (
+                    <div className="p-2.5 bg-emerald-50/80 border border-emerald-200 rounded-xl text-[11px] text-emerald-900">
+                      Free upgrade (₹0 extra). Existing booking total and payment status remain unchanged.
+                    </div>
+                  ) : (
+                    <div className="space-y-3 pt-1">
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-600 mb-1">
+                          Extra Difference Amount (₹)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          value={upgradeDiffAmount}
+                          onChange={(e) => setUpgradeDiffAmount(e.target.value)}
+                          className="w-full px-3 py-2 bg-white border border-indigo-200 rounded-xl font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+
+                      {upgradePaymentAction === "collect" && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-600 mb-1">
+                              Payment Mode
+                            </label>
+                            <select
+                              value={upgradePaymentMode}
+                              onChange={(e) => setUpgradePaymentMode(e.target.value as any)}
+                              className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl font-semibold text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            >
+                              <option value="UPI">UPI</option>
+                              <option value="Cash">Cash</option>
+                              <option value="Card">Card</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-600 mb-1">
+                              Txn / Reference # (Optional)
+                            </label>
+                            <input
+                              type="text"
+                              value={upgradePaymentRef}
+                              onChange={(e) => setUpgradePaymentRef(e.target.value)}
+                              placeholder="e.g. UPI Ref / Cash"
+                              className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {upgradePaymentAction === "link" && (
+                        <label className="flex items-center gap-2 cursor-pointer text-[11px] font-semibold text-gray-700">
+                          <input
+                            type="checkbox"
+                            checked={upgradeSendWhatsApp}
+                            onChange={(e) => setUpgradeSendWhatsApp(e.target.checked)}
+                            className="rounded text-indigo-600 focus:ring-indigo-500"
+                          />
+                          <span>Automatically send payment link to customer via WhatsApp</span>
+                        </label>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {upgradeError && (
                 <div className="text-xs text-red-600 font-bold bg-red-50 border border-red-200 p-2.5 rounded-xl flex items-start gap-1.5">
@@ -2878,22 +3090,44 @@ export default function OrderDetailPage() {
 
               {/* Action Buttons */}
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-gray-100">
-                <button
-                  type="button"
-                  onClick={() => setIsUpgradeModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-100 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmUpgrade}
-                  disabled={isSubmittingUpgrade || !targetUpgradeTicketId}
-                  className="px-5 py-2.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white shadow-md shadow-indigo-600/20 disabled:opacity-50 transition-all flex items-center gap-1.5"
-                >
-                  {isSubmittingUpgrade && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>Confirm & Apply Upgrade</span>
-                </button>
+                {upgradeLinkResult ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsUpgradeModalOpen(false);
+                      setUpgradingItem(null);
+                      setUpgradeLinkResult(null);
+                    }}
+                    className="px-5 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-md transition-all"
+                  >
+                    Done
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setIsUpgradeModalOpen(false)}
+                      className="px-4 py-2 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-100 transition-colors"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleConfirmUpgrade}
+                      disabled={isSubmittingUpgrade || !targetUpgradeTicketId}
+                      className="px-5 py-2.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white shadow-md shadow-indigo-600/20 disabled:opacity-50 transition-all flex items-center gap-1.5"
+                    >
+                      {isSubmittingUpgrade && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>
+                        {upgradePaymentAction === "link"
+                          ? "Upgrade & Generate Link"
+                          : upgradePaymentAction === "collect"
+                          ? "Collect & Apply Upgrade"
+                          : "Confirm Complimentary Upgrade"}
+                      </span>
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           </div>

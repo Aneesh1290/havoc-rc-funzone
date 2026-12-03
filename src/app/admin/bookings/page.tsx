@@ -551,30 +551,30 @@ export default function BookingsPage() {
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      {/* 1. Header Row - Matching placement from reference */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-2.5">
-          <h1 className="text-2xl sm:text-3xl font-heading font-black text-gray-900 tracking-tight">
+      {/* 1. Header Row - Single line on desktop */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex items-center gap-2 shrink-0">
+          <h1 className="text-xl sm:text-2xl font-heading font-black text-gray-900 tracking-tight">
             Bookings
           </h1>
-          <span className="text-base sm:text-xl font-bold text-gray-400">
+          <span className="text-sm sm:text-base font-bold text-gray-400">
             {totalOrders}
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-1.5 xl:gap-2 lg:overflow-x-auto">
           {/* Bulk Delete Button when items are selected - only if user has permission */}
           {canDelete && selectedIds.length > 0 && (
-            <div className="flex items-center gap-2 animate-in fade-in zoom-in-95 duration-150">
-              <span className="text-xs font-semibold px-2 sm:px-2.5 py-1.5 rounded-lg bg-red-50 text-red-700 border border-red-200">
+            <div className="flex items-center gap-1.5 shrink-0 animate-in fade-in zoom-in-95 duration-150">
+              <span className="text-[11px] font-semibold px-2 py-1 rounded-lg bg-red-50 text-red-700 border border-red-200">
                 {selectedIds.length} sel
               </span>
               <button
                 type="button"
                 onClick={() => setShowDeleteConfirm(true)}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-full text-xs sm:text-sm font-semibold bg-red-600 hover:bg-red-700 text-white shadow-sm transition-all shadow-red-600/20"
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] xl:text-xs font-semibold bg-red-600 hover:bg-red-700 text-white shadow-sm transition-all shadow-red-600/20 whitespace-nowrap"
               >
-                <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <Trash2 className="w-3.5 h-3.5" />
                 <span>Delete ({selectedIds.length})</span>
               </button>
             </div>
@@ -585,10 +585,10 @@ export default function BookingsPage() {
             <button
               type="button"
               onClick={() => setIsOrgBookingOpen(true)}
-              className="flex items-center justify-center gap-2 px-4 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-bold transition-all bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white shadow-sm shadow-indigo-600/20 whitespace-nowrap active:scale-[0.98]"
+              className="flex items-center justify-center gap-1.5 px-2.5 xl:px-3 py-1.5 rounded-full text-[11px] xl:text-xs font-bold transition-all bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white shadow-sm shadow-indigo-600/20 whitespace-nowrap shrink-0 active:scale-[0.98]"
               title="Create dedicated booking for schools, birthday parties & corporate groups"
             >
-              <Building2 className="w-4 h-4" />
+              <Building2 className="w-3.5 h-3.5 shrink-0" />
               <span>Organisation Reservation</span>
             </button>
           )}
@@ -598,10 +598,10 @@ export default function BookingsPage() {
             <button
               type="button"
               onClick={() => setIsDeskCheckInOpen(true)}
-              className="flex items-center justify-center gap-2 px-4 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-bold transition-all bg-emerald-500 hover:bg-emerald-600 text-white shadow-sm shadow-emerald-500/20 whitespace-nowrap active:scale-[0.98]"
+              className="flex items-center justify-center gap-1.5 px-2.5 xl:px-3 py-1.5 rounded-full text-[11px] xl:text-xs font-bold transition-all bg-emerald-500 hover:bg-emerald-600 text-white shadow-sm shadow-emerald-500/20 whitespace-nowrap shrink-0 active:scale-[0.98]"
               title="Customer Desk Check-in & Payment Collection"
             >
-              <ShieldCheck className="w-4 h-4" />
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
               <span>Desk Check-In Customer</span>
             </button>
           )}
@@ -611,10 +611,10 @@ export default function BookingsPage() {
             <button
               type="button"
               onClick={() => setIsCashWalkInOpen(true)}
-              className="flex items-center justify-center gap-2 px-4 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-bold transition-all bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white shadow-sm shadow-orange-500/20 whitespace-nowrap active:scale-[0.98]"
+              className="flex items-center justify-center gap-1.5 px-2.5 xl:px-3 py-1.5 rounded-full text-[11px] xl:text-xs font-bold transition-all bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white shadow-sm shadow-orange-500/20 whitespace-nowrap shrink-0 active:scale-[0.98]"
               title="Manual Walk-in Booking for Guests Paying Cash"
             >
-              <Banknote className="w-4 h-4" />
+              <Banknote className="w-3.5 h-3.5 shrink-0" />
               <span>Cash Walk-In Booking</span>
             </button>
           )}
@@ -623,10 +623,10 @@ export default function BookingsPage() {
           <button
             type="button"
             onClick={() => setIsAdvanceModalOpen(true)}
-            className="flex items-center justify-center gap-2 px-4 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-bold transition-all bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-sm shadow-blue-600/20 whitespace-nowrap active:scale-[0.98]"
+            className="flex items-center justify-center gap-1.5 px-2.5 xl:px-3 py-1.5 rounded-full text-[11px] xl:text-xs font-bold transition-all bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-sm shadow-blue-600/20 whitespace-nowrap shrink-0 active:scale-[0.98]"
             title="Send advance payment reminder with WhatsApp payment link to prior bookings"
           >
-            <BellRing className="w-4 h-4" />
+            <BellRing className="w-3.5 h-3.5 shrink-0" />
             <span>Advance Notifications</span>
           </button>
 
@@ -634,10 +634,10 @@ export default function BookingsPage() {
           <button
             type="button"
             onClick={() => setIsCustomPaymentLinkOpen(true)}
-            className="flex items-center justify-center gap-2 px-4 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-bold transition-all bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white shadow-sm shadow-purple-600/20 whitespace-nowrap active:scale-[0.98]"
+            className="flex items-center justify-center gap-1.5 px-2.5 xl:px-3 py-1.5 rounded-full text-[11px] xl:text-xs font-bold transition-all bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white shadow-sm shadow-purple-600/20 whitespace-nowrap shrink-0 active:scale-[0.98]"
             title="Create custom payment link for arbitrary amount (e.g. ₹60,000)"
           >
-            <LinkIcon className="w-4 h-4" />
+            <LinkIcon className="w-3.5 h-3.5 shrink-0" />
             <span>Custom Payment Link</span>
           </button>
 
@@ -647,13 +647,13 @@ export default function BookingsPage() {
               type="button"
               disabled={isExporting || isLoading || filteredOrders.length === 0}
               onClick={handleExportExcel}
-              className="flex items-center justify-center gap-1.5 px-4 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-bold transition-all bg-[#2563eb] hover:bg-[#1d4ed8] text-white shadow-sm shadow-blue-600/20 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap active:scale-[0.98]"
+              className="flex items-center justify-center gap-1.5 px-2.5 xl:px-3 py-1.5 rounded-full text-[11px] xl:text-xs font-bold transition-all bg-[#2563eb] hover:bg-[#1d4ed8] text-white shadow-sm shadow-blue-600/20 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0 active:scale-[0.98]"
               title="Download Excel Report"
             >
               {isExporting ? (
-                <Loader2 className="w-4 h-4 animate-spin text-white" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-white shrink-0" />
               ) : (
-                <Download className="w-4 h-4 text-white" />
+                <Download className="w-3.5 h-3.5 text-white shrink-0" />
               )}
               <span>
                 {isExporting 

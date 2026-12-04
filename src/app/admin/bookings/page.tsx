@@ -630,16 +630,15 @@ export default function BookingsPage() {
             <span>Advance Notifications</span>
           </button>
 
-          {/* Custom Payment Link Button - purple/pink gradient pill */}
-          <button
-            type="button"
-            onClick={() => setIsCustomPaymentLinkOpen(true)}
+          {/* Custom Payment Link Button - navigates directly to /admin/payment-links */}
+          <Link
+            href="/admin/payment-links"
             className="flex items-center justify-center gap-1.5 px-2.5 xl:px-3 py-1.5 rounded-full text-[11px] xl:text-xs font-bold transition-all bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white shadow-sm shadow-purple-600/20 whitespace-nowrap shrink-0 active:scale-[0.98]"
-            title="Create custom payment link for arbitrary amount (e.g. ₹60,000)"
+            title="Go to Payment Links"
           >
             <LinkIcon className="w-3.5 h-3.5 shrink-0" />
             <span>Custom Payment Link</span>
-          </button>
+          </Link>
 
           {/* 3. Export Report Excel Button - blue pill */}
           {canExport && (

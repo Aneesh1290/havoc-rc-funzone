@@ -18,6 +18,7 @@ import {
   updateBookingScheduleAndContactAction,
   clearBookingRescheduleAction,
   fetchTicketsAction,
+  fetchCouponDetailsAction,
   fetchTimeSlotsAction,
   fetchSimulatorListAction,
   fetchTakenSimulatorSlotsAction,
@@ -145,6 +146,11 @@ export default function OrderDetailPage() {
     waAutoSent?: boolean;
   } | null>(null);
   const [upgradeLinkCopied, setUpgradeLinkCopied] = useState<boolean>(false);
+  const [upgradeAppliedCoupon, setUpgradeAppliedCoupon] = useState<{
+    code: string;
+    discount_type: 'percentage' | 'flat';
+    value: number;
+  } | null>(null);
 
   // VIP Simulator Perk state for Upgrade & item assignment
   const [availableSimulators, setAvailableSimulators] = useState<Array<{ id: number | string; name: string; category?: string }>>([]);
@@ -413,18 +419,26 @@ export default function OrderDetailPage() {
     });
   }, [targetUpgradeTicketId, isUpgradeModalOpen, upgradingItem, upgradeTicketsList, availableSimulators, booking?.booking_date]);
 
-  // Auto-calculate upgrade price difference when target ticket changes
+  // Auto-calculate upgrade price difference when target ticket changes (with coupon carryover)
   useEffect(() => {
     if (!isUpgradeModalOpen || !upgradingItem || !targetUpgradeTicketId) return;
     const selectedTarget = upgradeTicketsList.find(t => t.id === Number(targetUpgradeTicketId));
     if (!selectedTarget) return;
     const qty = Math.max(1, upgradingItem.quantity || 1);
     const targetStandardTotal = Math.round(Number(selectedTarget.price || 0) * qty * 1.18);
+    let discountedTargetTotal = targetStandardTotal;
+    if (upgradeAppliedCoupon) {
+      if (upgradeAppliedCoupon.discount_type === 'percentage') {
+        discountedTargetTotal = Math.max(0, Math.round(targetStandardTotal * (1 - upgradeAppliedCoupon.value / 100)));
+      } else {
+        discountedTargetTotal = Math.max(0, Math.round(targetStandardTotal - upgradeAppliedCoupon.value));
+      }
+    }
     const currentTotal = Number(upgradingItem.total_amount || 0);
-    const diff = Math.max(0, targetStandardTotal - currentTotal);
+    const diff = Math.max(0, discountedTargetTotal - currentTotal);
     setUpgradeDiffAmount(String(diff));
     setUpgradePaymentAction(diff > 0 ? 'collect' : 'complimentary');
-  }, [targetUpgradeTicketId, isUpgradeModalOpen, upgradingItem, upgradeTicketsList]);
+  }, [targetUpgradeTicketId, isUpgradeModalOpen, upgradingItem, upgradeTicketsList, upgradeAppliedCoupon]);
 
   // Upgrade Handlers
   const handleOpenUpgradeModal = async (item: any) => {
@@ -437,12 +451,18 @@ export default function OrderDetailPage() {
     setUpgradePaymentRef("");
     setUpgradePaymentMode("UPI");
     setUpgradeSendWhatsApp(true);
+    setUpgradeAppliedCoupon(null);
     setIsUpgradeModalOpen(true);
     try {
-      const [allTickets, simList] = await Promise.all([
+      const couponCode = item.applied_coupon || booking?.applied_coupon || "";
+      const [allTickets, simList, couponData] = await Promise.all([
         fetchTicketsAction(),
-        availableSimulators.length > 0 ? Promise.resolve(availableSimulators) : fetchSimulatorListAction()
+        availableSimulators.length > 0 ? Promise.resolve(availableSimulators) : fetchSimulatorListAction(),
+        couponCode ? fetchCouponDetailsAction(couponCode) : Promise.resolve(null)
       ]);
+      if (couponData) {
+        setUpgradeAppliedCoupon(couponData);
+      }
 
       if (simList && simList.length > 0) {
         setAvailableSimulators(simList);
@@ -2954,6 +2974,11 @@ export default function OrderDetailPage() {
                         Current: ₹{Number(upgradingItem.total_amount || 0).toLocaleString("en-IN")} &rarr; New Package (incl. GST): ₹
                         {selectedTarget ? Math.round(Number(selectedTarget.price || 0) * currentQty * 1.18).toLocaleString("en-IN") : 0}
                       </span>
+                      {upgradeAppliedCoupon && (
+                        <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-200">
+                          <span>🎟️ Coupon {upgradeAppliedCoupon.code} Applied ({upgradeAppliedCoupon.discount_type === 'percentage' ? `${upgradeAppliedCoupon.value}% OFF` : `₹${upgradeAppliedCoupon.value} OFF`})</span>
+                        </span>
+                      )}
                     </div>
                   </div>
 

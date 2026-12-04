@@ -138,6 +138,21 @@ export async function fetchTicketsAction(): Promise<TicketRow[]> {
   return getTickets();
 }
 
+export async function fetchCouponDetailsAction(code: string): Promise<{
+  code: string;
+  discount_type: 'percentage' | 'flat';
+  value: number;
+} | null> {
+  if (!code || !code.trim()) return null;
+  const coupon = getCouponByCode(code.trim().toUpperCase());
+  if (!coupon) return null;
+  return {
+    code: coupon.code,
+    discount_type: coupon.discount_type,
+    value: Number(coupon.value || 0),
+  };
+}
+
 export async function fetchBookedQuantitiesAction(date: string, timeSlot: string): Promise<{ ticket_id: number, total_booked: number }[]> {
   return getBookedQuantities(date, timeSlot);
 }

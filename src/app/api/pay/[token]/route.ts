@@ -54,6 +54,7 @@ export async function GET(
         time_slot: b.time_slot,
         quantity: b.quantity,
         total_amount: b.total_amount,
+        deposit_amount: Number(b.deposit_amount || 0),
         payment_status: b.payment_status,
         fulfillment_status: b.fulfillment_status,
         simulator_name: b.simulator_name,

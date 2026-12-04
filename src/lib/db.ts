@@ -834,19 +834,28 @@ export function upgradeBookingItem(params: {
   const targetPrice = Number(target.price || 0);
 
   const currentTotalAmount = Number(current.total_amount || 0);
+  const currentPrevStatus = (current.payment_status || '').toLowerCase();
+  const alreadyPaid =
+    currentPrevStatus === 'paid'
+      ? currentTotalAmount
+      : currentPrevStatus === 'partially paid'
+        ? Number(current.deposit_amount || 0)
+        : 0;
+
   const targetStandardLineTotal = Math.round(targetPrice * qty * 1.18);
   const action = params.paymentAction || 'complimentary';
   const diffAmount = Math.max(0, Number(params.customDiffAmount ?? 0));
 
   let newTotalAmount = currentTotalAmount > 0 ? currentTotalAmount : targetStandardLineTotal;
+  let newDepositAmount = Number(current.deposit_amount || 0);
   let newPaymentStatus = current.payment_status || 'Paid';
   let newPaymentRef = current.payment_ref || null;
   let tagNote = `[Upgraded from ${current.current_ticket_name} to ${target.name} (Qty ${qty}) - Complimentary / ₹0 extra]`;
 
   if (action === 'collect' && diffAmount > 0) {
     newTotalAmount = currentTotalAmount + diffAmount;
-    const prevLower = (current.payment_status || '').toLowerCase();
-    newPaymentStatus = prevLower === 'unpaid' ? 'Partially paid' : 'Paid';
+    newDepositAmount = alreadyPaid + diffAmount;
+    newPaymentStatus = newDepositAmount >= newTotalAmount ? 'Paid' : 'Partially paid';
     const modeStr = params.paymentMode || 'Desk';
     const refPart = params.paymentRef ? ` (${params.paymentRef.trim()})` : '';
     const upgradeRefText = `Upgrade ${modeStr}${refPart}: +₹${diffAmount}`;
@@ -854,8 +863,8 @@ export function upgradeBookingItem(params: {
     tagNote = `[Upgraded from ${current.current_ticket_name} to ${target.name} (Qty ${qty}): +₹${diffAmount} collected via ${modeStr}${refPart}]`;
   } else if (action === 'link' && diffAmount > 0) {
     newTotalAmount = currentTotalAmount + diffAmount;
-    const prevLower = (current.payment_status || '').toLowerCase();
-    newPaymentStatus = prevLower === 'paid' ? 'Partially paid' : (current.payment_status || 'Unpaid');
+    newDepositAmount = alreadyPaid;
+    newPaymentStatus = alreadyPaid > 0 ? 'Partially paid' : (current.payment_status || 'Unpaid');
     tagNote = `[Upgraded from ${current.current_ticket_name} to ${target.name} (Qty ${qty}): +₹${diffAmount} due via Payment Link]`;
   }
 
@@ -877,6 +886,7 @@ export function upgradeBookingItem(params: {
     UPDATE bookings 
     SET ticket_id = ?,
         total_amount = ?,
+        deposit_amount = ?,
         payment_status = ?,
         payment_ref = ?,
         category_wristband_number = NULL, -- Reset category wristband so staff issues upgraded band
@@ -890,6 +900,7 @@ export function upgradeBookingItem(params: {
   `).run(
     target.id,
     newTotalAmount,
+    newDepositAmount,
     newPaymentStatus,
     newPaymentRef,
     simNameVal,

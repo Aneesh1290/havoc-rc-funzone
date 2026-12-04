@@ -32,6 +32,7 @@ interface PaymentLinkDetails {
     time_slot: string;
     quantity: number;
     total_amount: number;
+    deposit_amount?: number;
     payment_status: string;
     fulfillment_status: string;
     simulator_name?: string | null;
@@ -155,18 +156,32 @@ export default function PayTokenPage({
         <div className="p-6 sm:p-8 space-y-6">
           
           {/* Amount Due Card */}
-          <div className="bg-orange-50/70 border border-orange-200 rounded-2xl p-5 text-center">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-orange-800">
-              Total Amount Payable
-            </span>
-            <div className="text-4xl sm:text-5xl font-black font-mono text-gray-900 mt-1">
-              ₹{Number(details.total_amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-            </div>
-            <p className="text-[11px] font-semibold text-gray-500 mt-1.5 flex items-center justify-center gap-1">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Includes 18% GST • 256-Bit Bank Level Encryption</span>
-            </p>
-          </div>
+          {(() => {
+            const bookingsSum = details.bookings.reduce((sum, b) => sum + Number(b.total_amount || 0), 0);
+            const isPartialBalance = bookingsSum > 0 && Number(details.total_amount) < bookingsSum;
+            const alreadyPaid = isPartialBalance ? Math.max(0, bookingsSum - Number(details.total_amount)) : 0;
+            return (
+              <div className="bg-orange-50/70 border border-orange-200 rounded-2xl p-5 text-center space-y-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-orange-800">
+                  {isPartialBalance ? "Remaining Balance Payable" : "Total Amount Payable"}
+                </span>
+                <div className="text-4xl sm:text-5xl font-black font-mono text-gray-900 mt-1">
+                  ₹{Number(details.total_amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                </div>
+                {isPartialBalance && (
+                  <div className="flex items-center justify-center gap-3 text-xs font-semibold pt-1">
+                    <span className="text-gray-600">Package Total: ₹{bookingsSum.toLocaleString("en-IN")}</span>
+                    <span className="text-gray-300">•</span>
+                    <span className="text-emerald-700">Already Paid: ₹{alreadyPaid.toLocaleString("en-IN")}</span>
+                  </div>
+                )}
+                <p className="text-[11px] font-semibold text-gray-500 mt-1.5 flex items-center justify-center gap-1">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Includes 18% GST • 256-Bit Bank Level Encryption</span>
+                </p>
+              </div>
+            );
+          })()}
 
           {/* Bookings / Sessions List */}
           <div className="space-y-3">

@@ -63,9 +63,15 @@ export async function confirmPaidOrderFromHold(params: {
     const placeholders = existingBookingIds.map(() => '?').join(',');
     db.prepare(`
       UPDATE bookings 
-      SET payment_status = 'Paid', payment_ref = ?, icici_txn_id = ?
+      SET payment_status = 'Paid',
+          deposit_amount = total_amount,
+          payment_ref = CASE 
+            WHEN payment_ref IS NOT NULL AND payment_ref != '' AND payment_ref != ? THEN payment_ref || ' | ' || ?
+            ELSE ?
+          END,
+          icici_txn_id = ?
       WHERE id IN (${placeholders})
-    `).run(txnID, txnID, ...existingBookingIds);
+    `).run(txnID, txnID, txnID, txnID, ...existingBookingIds);
 
     // Update matched desk payment links
     try {

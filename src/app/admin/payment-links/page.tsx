@@ -71,31 +71,6 @@ export default function AdminPaymentLinksPage() {
   const [links, setLinks] = useState<PaymentLinkItem[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState<boolean>(true);
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState<string>("");
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'PAID' | 'EXPIRED'>('ALL');
-  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'amount_desc' | 'amount_asc'>('newest');
-
-  const filteredLinks = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const list = links.filter((pl) => {
-      if (statusFilter !== 'ALL' && pl.status !== statusFilter) return false;
-      if (!q) return true;
-      return (
-        (pl.customer_name || "").toLowerCase().includes(q) ||
-        (pl.customer_phone || "").toLowerCase().includes(q) ||
-        (pl.order_code || "").toLowerCase().includes(q) ||
-        (pl.purpose || "").toLowerCase().includes(q) ||
-        (pl.payment_ref || "").toLowerCase().includes(q)
-      );
-    });
-
-    return [...list].sort((a, b) => {
-      if (sortBy === 'oldest') return a.id - b.id;
-      if (sortBy === 'amount_desc') return b.amount - a.amount;
-      if (sortBy === 'amount_asc') return a.amount - b.amount;
-      return b.id - a.id; // newest
-    });
-  }, [links, searchQuery, statusFilter, sortBy]);
 
   // Filter & Sort State
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -122,31 +97,6 @@ export default function AdminPaymentLinksPage() {
         (l.order_code || '').toLowerCase().includes(q) ||
         (l.purpose || '').toLowerCase().includes(q) ||
         (l.payment_ref || '').toLowerCase().includes(q)
-      );
-    });
-
-    return [...list].sort((a, b) => {
-      if (sortBy === 'oldest') return a.id - b.id;
-      if (sortBy === 'amount_desc') return b.amount - a.amount;
-      if (sortBy === 'amount_asc') return a.amount - b.amount;
-      return b.id - a.id; // newest
-    });
-  }, [links, searchQuery, statusFilter, sortBy]);
-  const [searchQuery, setSearchQuery] = useState<string>("");
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'PAID' | 'EXPIRED'>('ALL');
-  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'amount_desc' | 'amount_asc'>('newest');
-
-  const filteredLinks = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const list = links.filter((pl) => {
-      if (statusFilter !== 'ALL' && pl.status !== statusFilter) return false;
-      if (!q) return true;
-      return (
-        (pl.customer_name || "").toLowerCase().includes(q) ||
-        (pl.customer_phone || "").toLowerCase().includes(q) ||
-        (pl.order_code || "").toLowerCase().includes(q) ||
-        (pl.purpose || "").toLowerCase().includes(q) ||
-        (pl.payment_ref || "").toLowerCase().includes(q)
       );
     });
 

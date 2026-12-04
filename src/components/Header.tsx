@@ -38,7 +38,7 @@ export default function Header() {
           </picture>
         </Link>
         
-        <nav className="hidden lg:flex items-center gap-10 font-sans text-[17px] font-bold text-gray-700">
+        <nav className="hidden lg:flex items-center gap-5 xl:gap-7 font-sans text-[15px] xl:text-[16px] font-bold text-gray-700 whitespace-nowrap">
           <Link href="/" className="hover:text-[#ff5a1f] transition-colors pb-1">Home</Link>
           <Link href="/ticket-type" className="hover:text-[#ff5a1f] transition-colors pb-1">Ticket Type</Link>
           <Link href="/tickets" className="hover:text-[#ff5a1f] transition-colors pb-1">Book Slots</Link>
@@ -48,7 +48,7 @@ export default function Header() {
           <Link href="/contact" className="hover:text-[#ff5a1f] transition-colors pb-1">Contact</Link>
         </nav>
 
-        <div className="flex items-center gap-6">
+        <div className="flex items-center gap-4 xl:gap-6 shrink-0">
           <button 
             type="button"
             onClick={() => setIsCartOpen(true)}
@@ -62,7 +62,7 @@ export default function Header() {
               </span>
             )}
           </button>
-          <Link href="/tickets" className="hidden md:flex bg-[#ff5a1f] hover:bg-[#e04812] text-white px-8 py-3.5 rounded-full font-sans text-[16px] font-bold transition-colors items-center gap-2 shadow-md shadow-[#ff5a1f]/20">
+          <Link href="/tickets" className="hidden md:flex bg-[#ff5a1f] hover:bg-[#e04812] text-white px-6 xl:px-8 py-3 xl:py-3.5 rounded-full font-sans text-[15px] xl:text-[16px] font-bold transition-colors items-center gap-2 shadow-md shadow-[#ff5a1f]/20 whitespace-nowrap shrink-0">
             Book Now <ArrowRight className="w-5 h-5" />
           </Link>
           <button className="lg:hidden p-2 text-gray-700" onClick={toggleMobileMenu}>

@@ -55,7 +55,12 @@ export async function POST(req: NextRequest) {
             ? Math.round(baseAmount * 1.18)
             : 0;
 
-          expectedTotal += effectiveAmount;
+          const isPartial = (booking.payment_status || "").toLowerCase() === "partially paid";
+          const dueAmount = isPartial
+            ? Math.max(0, effectiveAmount - Number(booking.deposit_amount || 0))
+            : effectiveAmount;
+
+          expectedTotal += dueAmount;
         }
       }
     }

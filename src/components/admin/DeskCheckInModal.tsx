@@ -54,6 +54,7 @@ interface SessionBooking {
   ticket_name: string;
   ticket_price: number;
   total_amount: number;
+  deposit_amount?: number;
   payment_status: string;
   fulfillment_status: string;
   payment_ref?: string | null;
@@ -650,7 +651,11 @@ export default function DeskCheckInModal({
   const getComputedTotalDue = (sessions: SessionBooking[]) => {
     return sessions
       .filter((s) => activeSessionIds.includes(s.id) && (s.payment_status || "").toLowerCase() !== "paid")
-      .reduce((sum, s) => sum + s.total_amount, 0);
+      .reduce((sum, s) => {
+        const isPartial = (s.payment_status || "").toLowerCase() === "partially paid";
+        const due = isPartial ? Math.max(0, s.total_amount - Number(s.deposit_amount || 0)) : s.total_amount;
+        return sum + due;
+      }, 0);
   };
 
   // Helper: check if session is a VIP or simulator-perk session (where new players cannot be added without booking slots on Sim Podium)

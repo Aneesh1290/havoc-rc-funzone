@@ -65,3 +65,61 @@
   pointer-events: none;
   z-index: 40;
 }
+
+/* Admin Dashboard Dark Mode Theme */
+.admin-dark main {
+  background-color: #0b1120;
+  color: #e2e8f0;
+}
+
+.admin-dark header {
+  background-color: #0f172a !important;
+  border-color: #1e293b !important;
+}
+
+.admin-dark .bg-white {
+  background-color: #111827 !important;
+  border-color: #1f2937 !important;
+}
+
+.admin-dark .bg-gray-50,
+.admin-dark .bg-gray-50\/70,
+.admin-dark .bg-gray-50\/80,
+.admin-dark .bg-gray-100 {
+  background-color: #1e293b !important;
+}
+
+.admin-dark .border-gray-100,
+.admin-dark .border-gray-200,
+.admin-dark .border-gray-200\/90,
+.admin-dark .border-gray-300 {
+  border-color: #273244 !important;
+}
+
+.admin-dark .text-gray-900,
+.admin-dark .text-\[\#0d1b2a\] {
+  color: #f8fafc !important;
+}
+
+.admin-dark .text-gray-800,
+.admin-dark .text-gray-700 {
+  color: #e2e8f0 !important;
+}
+
+.admin-dark .text-gray-600,
+.admin-dark .text-gray-500,
+.admin-dark .text-gray-400 {
+  color: #94a3b8 !important;
+}
+
+.admin-dark input,
+.admin-dark select,
+.admin-dark textarea {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+  border-color: #334155 !important;
+}
+
+.admin-dark tr:hover {
+  background-color: rgba(255, 255, 255, 0.03) !important;
+}

@@ -12,31 +12,29 @@ export default function TeamPage() {
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* Header Section */}
-        <div className="text-center mb-16 max-w-3xl mx-auto">
-          <div className="text-xs font-bold tracking-widest text-[#ff5a1f] mb-4 uppercase">OUR LEADERSHIP</div>
-          <h1 className="text-5xl md:text-7xl font-heading font-black tracking-tight mb-8">
-            MEET THE <span className="text-[#ff5a1f]">TEAM</span>
+        <div className="text-center mb-12 max-w-3xl mx-auto">
+          <h1 className="text-3xl sm:text-5xl font-heading font-black tracking-tight text-[#0d1b2a] uppercase">
+            LEADERSHIP
           </h1>
-          <p className="text-lg sm:text-xl font-medium leading-relaxed text-gray-600">
-            The visionaries behind Havoc Group, dedicated to bringing premium simulation and aviation experiences to India.
-          </p>
         </div>
 
         {/* Team Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-16 md:gap-12">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-14 md:gap-12 max-w-4xl mx-auto">
           
           {/* Bobby Sabharwal */}
-          <div className="flex flex-col items-center">
-            <div className="w-56 h-56 sm:w-64 sm:h-64 rounded-full overflow-hidden mb-8 border-4 border-gray-100 shadow-2xl">
+          <div className="flex flex-col items-center text-center">
+            <div className="w-48 h-48 sm:w-56 sm:h-56 rounded-full overflow-hidden mb-6 border-4 border-gray-100 shadow-lg bg-white">
               <img src="/team/bobby.jpeg" alt="Bobby Sabharwal" className="w-full h-full object-cover" />
             </div>
-            <h2 className="text-4xl font-heading font-black mb-2 tracking-tight">Bobby Sabharwal</h2>
-            <p className="text-xs sm:text-sm tracking-widest font-bold uppercase text-[#ff5a1f] mb-6">Founder, Managing Director & CEO</p>
+            <h2 className="text-2xl sm:text-3xl font-heading font-black mb-1.5 tracking-tight text-[#0d1b2a]">Bobby Sabharwal</h2>
+            <p className="text-xs sm:text-sm tracking-widest font-semibold uppercase text-gray-500 leading-relaxed mb-4">
+              FOUNDER, MANAGING<br />DIRECTOR &amp; CEO<br />HAVOC GROUP
+            </p>
             <button 
               onClick={() => setShowBobbyBio(!showBobbyBio)}
-              className="text-[#0d1b2a] hover:text-[#ff5a1f] underline font-bold text-sm mb-10 transition-colors"
+              className="text-[#ff5a1f] hover:text-[#e04812] underline font-bold text-xs uppercase tracking-wider mb-6 transition-colors cursor-pointer"
             >
-              {showBobbyBio ? "Hide Bio" : "Show Bio"}
+              {showBobbyBio ? "Hide Bio" : "Read Bio"}
             </button>
             
             {showBobbyBio && (
@@ -58,17 +56,19 @@ export default function TeamPage() {
           </div>
 
           {/* Rakhi */}
-          <div className="flex flex-col items-center">
-            <div className="w-56 h-56 sm:w-64 sm:h-64 rounded-full overflow-hidden mb-8 border-4 border-gray-100 shadow-2xl">
+          <div className="flex flex-col items-center text-center">
+            <div className="w-48 h-48 sm:w-56 sm:h-56 rounded-full overflow-hidden mb-6 border-4 border-gray-100 shadow-lg bg-white">
               <img src="/team/rekha.jpeg" alt="Rakhi" className="w-full h-full object-cover" />
             </div>
-            <h2 className="text-4xl font-heading font-black mb-2 tracking-tight">Rakhi</h2>
-            <p className="text-xs sm:text-sm tracking-widest font-bold uppercase text-[#ff5a1f] mb-6">Joint Director</p>
+            <h2 className="text-2xl sm:text-3xl font-heading font-black mb-1.5 tracking-tight text-[#0d1b2a]">Rakhi</h2>
+            <p className="text-xs sm:text-sm tracking-widest font-semibold uppercase text-gray-500 leading-relaxed mb-4">
+              JOINT DIRECTOR<br />HAVOC GROUP
+            </p>
             <button 
               onClick={() => setShowRakhiBio(!showRakhiBio)}
-              className="text-[#0d1b2a] hover:text-[#ff5a1f] underline font-bold text-sm mb-10 transition-colors"
+              className="text-[#ff5a1f] hover:text-[#e04812] underline font-bold text-xs uppercase tracking-wider mb-6 transition-colors cursor-pointer"
             >
-              {showRakhiBio ? "Hide Bio" : "Show Bio"}
+              {showRakhiBio ? "Hide Bio" : "Read Bio"}
             </button>
             
             {showRakhiBio && (

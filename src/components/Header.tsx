@@ -44,6 +44,7 @@ export default function Header() {
           <Link href="/tickets" className="hover:text-[#ff5a1f] transition-colors pb-1">Book Slots</Link>
           <Link href="/gallery" className="hover:text-[#ff5a1f] transition-colors pb-1">Gallery</Link>
           <Link href="/about" className="hover:text-[#ff5a1f] transition-colors pb-1">About</Link>
+          <Link href="/team" className="hover:text-[#ff5a1f] transition-colors pb-1">Our Team</Link>
           <Link href="/contact" className="hover:text-[#ff5a1f] transition-colors pb-1">Contact</Link>
         </nav>
 
@@ -93,6 +94,7 @@ export default function Header() {
           </button>
           <Link href="/gallery" className="block py-2 hover:text-[#ff5a1f]" onClick={toggleMobileMenu}>Gallery</Link>
           <Link href="/about" className="block py-2 hover:text-[#ff5a1f]" onClick={toggleMobileMenu}>About</Link>
+          <Link href="/team" className="block py-2 hover:text-[#ff5a1f]" onClick={toggleMobileMenu}>Our Team</Link>
           <Link href="/contact" className="block py-2 hover:text-[#ff5a1f]" onClick={toggleMobileMenu}>Contact</Link>
           <Link href="/tickets" className="mt-2 flex bg-[#ff5a1f] text-white px-6 py-3 rounded-full justify-center items-center gap-2" onClick={toggleMobileMenu}>
             Book Now <ArrowRight className="w-4 h-4" />

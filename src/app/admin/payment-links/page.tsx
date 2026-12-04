@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { 
   Link as LinkIcon, 
   RefreshCw, 
@@ -17,7 +17,9 @@ import {
   Mail,
   FileText,
   IndianRupee,
-  Calendar
+  Calendar,
+  Search,
+  ArrowUpDown
 } from "lucide-react";
 import { 
   createCustomPaymentLinkAction, 
@@ -69,6 +71,31 @@ export default function AdminPaymentLinksPage() {
   const [links, setLinks] = useState<PaymentLinkItem[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState<boolean>(true);
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'PAID' | 'EXPIRED'>('ALL');
+  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'amount_desc' | 'amount_asc'>('newest');
+
+  const filteredLinks = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = links.filter((pl) => {
+      if (statusFilter !== 'ALL' && pl.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        (pl.customer_name || "").toLowerCase().includes(q) ||
+        (pl.customer_phone || "").toLowerCase().includes(q) ||
+        (pl.order_code || "").toLowerCase().includes(q) ||
+        (pl.purpose || "").toLowerCase().includes(q) ||
+        (pl.payment_ref || "").toLowerCase().includes(q)
+      );
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'oldest') return a.id - b.id;
+      if (sortBy === 'amount_desc') return b.amount - a.amount;
+      if (sortBy === 'amount_asc') return a.amount - b.amount;
+      return b.id - a.id; // newest
+    });
+  }, [links, searchQuery, statusFilter, sortBy]);
 
   const loadHistory = async () => {
     setIsLoadingHistory(true);
@@ -370,18 +397,70 @@ export default function AdminPaymentLinksPage() {
             </button>
           </div>
 
+          {/* Filter & Sort Controls */}
+          <div className="space-y-3">
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <div className="relative flex-grow">
+                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search name, phone, #PAYDUE, or purpose..."
+                  className="w-full pl-9 pr-3 py-2 bg-gray-50/70 border border-gray-200 rounded-xl text-xs font-medium text-[#0d1b2a] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#ff5a1f]/20 focus:border-[#ff5a1f]"
+                />
+              </div>
+              <div className="relative shrink-0">
+                <ArrowUpDown className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-2.5 pointer-events-none" />
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as any)}
+                  className="pl-8 pr-3 py-2 bg-gray-50/70 border border-gray-200 rounded-xl text-xs font-bold text-gray-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#ff5a1f]/20 focus:border-[#ff5a1f]"
+                >
+                  <option value="newest">Newest First</option>
+                  <option value="oldest">Oldest First</option>
+                  <option value="amount_desc">Amount: High to Low</option>
+                  <option value="amount_asc">Amount: Low to High</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(['ALL', 'PENDING', 'PAID', 'EXPIRED'] as const).map((st) => {
+                const count = st === 'ALL' ? links.length : links.filter(l => l.status === st).length;
+                const active = statusFilter === st;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setStatusFilter(st)}
+                    className={`px-3 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer ${
+                      active
+                        ? "bg-[#0d1b2a] text-white border-[#0d1b2a] shadow-2xs"
+                        : "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100"
+                    }`}
+                  >
+                    {st === 'ALL' ? 'All' : st.charAt(0) + st.slice(1).toLowerCase()} ({count})
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {isLoadingHistory ? (
             <div className="py-16 text-center text-gray-400 text-sm flex flex-col items-center justify-center gap-3">
               <Loader2 className="w-6 h-6 animate-spin text-[#ff5a1f]" />
               <span>Loading payment links...</span>
             </div>
-          ) : links.length === 0 ? (
+          ) : filteredLinks.length === 0 ? (
             <div className="py-16 text-center text-gray-400 text-sm">
-              No payment links created yet. Fill the details on the left to generate one.
+              {links.length === 0
+                ? "No payment links created yet. Fill the details on the left to generate one."
+                : "No payment links match your current search or filter."}
             </div>
           ) : (
             <div className="space-y-3.5 max-h-[750px] overflow-y-auto pr-1">
-              {links.map((pl) => {
+              {filteredLinks.map((pl) => {
                 const isPaid = pl.status === "PAID";
                 const isExpired = pl.status === "EXPIRED";
                 const statusBadgeBg = isPaid 

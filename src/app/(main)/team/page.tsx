@@ -23,19 +23,18 @@ export default function TeamPage() {
           
           {/* Bobby Sabharwal */}
           <div className="flex flex-col items-center text-center">
-            <div className="w-48 h-48 sm:w-56 sm:h-56 rounded-full overflow-hidden mb-6 border-4 border-gray-100 shadow-lg bg-white">
+            <button
+              type="button"
+              onClick={() => setShowBobbyBio(!showBobbyBio)}
+              title={showBobbyBio ? "Click to hide bio" : "Click to view bio"}
+              className="w-48 h-48 sm:w-56 sm:h-56 rounded-full overflow-hidden mb-6 border-4 border-gray-100 shadow-lg bg-white cursor-pointer hover:border-[#ff5a1f]/50 hover:scale-[1.03] transition-all focus:outline-none focus:ring-4 focus:ring-[#ff5a1f]/20"
+            >
               <img src="/team/bobby.jpeg" alt="Bobby Sabharwal" className="w-full h-full object-cover" />
-            </div>
+            </button>
             <h2 className="text-2xl sm:text-3xl font-heading font-black mb-1.5 tracking-tight text-[#0d1b2a]">Bobby Sabharwal</h2>
-            <p className="text-xs sm:text-sm tracking-widest font-semibold uppercase text-gray-500 leading-relaxed mb-4">
+            <p className="text-xs sm:text-sm tracking-widest font-semibold uppercase text-gray-500 leading-relaxed mb-6">
               FOUNDER, MANAGING<br />DIRECTOR &amp; CEO<br />HAVOC GROUP
             </p>
-            <button 
-              onClick={() => setShowBobbyBio(!showBobbyBio)}
-              className="text-[#ff5a1f] hover:text-[#e04812] underline font-bold text-xs uppercase tracking-wider mb-6 transition-colors cursor-pointer"
-            >
-              {showBobbyBio ? "Hide Bio" : "Read Bio"}
-            </button>
             
             {showBobbyBio && (
               <div className="text-gray-600 font-medium space-y-6 text-base leading-relaxed text-left w-full px-4 sm:px-2">
@@ -57,19 +56,18 @@ export default function TeamPage() {
 
           {/* Rakhi */}
           <div className="flex flex-col items-center text-center">
-            <div className="w-48 h-48 sm:w-56 sm:h-56 rounded-full overflow-hidden mb-6 border-4 border-gray-100 shadow-lg bg-white">
+            <button
+              type="button"
+              onClick={() => setShowRakhiBio(!showRakhiBio)}
+              title={showRakhiBio ? "Click to hide bio" : "Click to view bio"}
+              className="w-48 h-48 sm:w-56 sm:h-56 rounded-full overflow-hidden mb-6 border-4 border-gray-100 shadow-lg bg-white cursor-pointer hover:border-[#ff5a1f]/50 hover:scale-[1.03] transition-all focus:outline-none focus:ring-4 focus:ring-[#ff5a1f]/20"
+            >
               <img src="/team/rekha.jpeg" alt="Rakhi" className="w-full h-full object-cover" />
-            </div>
+            </button>
             <h2 className="text-2xl sm:text-3xl font-heading font-black mb-1.5 tracking-tight text-[#0d1b2a]">Rakhi</h2>
-            <p className="text-xs sm:text-sm tracking-widest font-semibold uppercase text-gray-500 leading-relaxed mb-4">
+            <p className="text-xs sm:text-sm tracking-widest font-semibold uppercase text-gray-500 leading-relaxed mb-6">
               JOINT DIRECTOR<br />HAVOC GROUP
             </p>
-            <button 
-              onClick={() => setShowRakhiBio(!showRakhiBio)}
-              className="text-[#ff5a1f] hover:text-[#e04812] underline font-bold text-xs uppercase tracking-wider mb-6 transition-colors cursor-pointer"
-            >
-              {showRakhiBio ? "Hide Bio" : "Read Bio"}
-            </button>
             
             {showRakhiBio && (
               <div className="text-gray-600 font-medium space-y-6 text-base leading-relaxed text-left w-full px-4 sm:px-2">

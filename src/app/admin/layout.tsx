@@ -234,21 +234,18 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               type="button"
               onClick={toggleTheme}
               title={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
+              className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold border shadow-2xs transition-all cursor-pointer ${
                 isDarkMode
-                  ? "bg-slate-800 text-amber-300 border-slate-700 hover:bg-slate-700"
-                  : "bg-gray-100 text-gray-700 border-gray-200 hover:bg-gray-200"
+                  ? "bg-slate-800 text-slate-100 border-slate-700 hover:bg-slate-700"
+                  : "bg-slate-50 text-gray-800 border-gray-200 hover:bg-slate-100"
               }`}
             >
               {isDarkMode ? (
-                <Sun className="w-3.5 h-3.5 text-amber-400" />
+                <Moon className="w-4 h-4 text-indigo-400" />
               ) : (
-                <Moon className="w-3.5 h-3.5 text-indigo-600" />
+                <Sun className="w-4 h-4 text-amber-500 fill-amber-400" />
               )}
-              <span className="hidden sm:inline">{isDarkMode ? "Light Mode" : "Dark Mode"}</span>
-              <span className={`w-7 h-3.5 rounded-full p-0.5 transition-colors flex items-center ${isDarkMode ? "bg-[#ff5a1f] justify-end" : "bg-gray-400 justify-start"}`}>
-                <span className="w-2.5 h-2.5 rounded-full bg-white shadow-xs" />
-              </span>
+              <span>{isDarkMode ? "Dark Mode" : "Light Mode"}</span>
             </button>
 
             <div 

@@ -193,25 +193,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           })}
         </nav>
 
-        <div className="p-4 border-t border-gray-800 space-y-2">
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className="flex items-center justify-between px-4 py-2.5 w-full rounded-xl bg-white/5 hover:bg-white/10 text-gray-200 font-medium text-sm transition-colors border border-white/10"
-          >
-            <span className="flex items-center gap-2.5">
-              {isDarkMode ? (
-                <Sun className="w-4 h-4 text-amber-400" />
-              ) : (
-                <Moon className="w-4 h-4 text-indigo-300" />
-              )}
-              <span>{isDarkMode ? "Light Mode" : "Dark Mode"}</span>
-            </span>
-            <span className={`w-8 h-4 rounded-full p-0.5 transition-colors flex items-center ${isDarkMode ? "bg-[#ff5a1f] justify-end" : "bg-gray-600 justify-start"}`}>
-              <span className="w-3 h-3 rounded-full bg-white shadow-xs" />
-            </span>
-          </button>
-
+        <div className="p-4 border-t border-gray-800">
           <form action={logoutAction}>
             <button type="submit" className="flex items-center gap-3 px-4 py-3 w-full rounded-xl text-gray-400 hover:bg-red-500/10 hover:text-red-400 font-medium transition-colors">
               <LogOut className="w-5 h-5" />
@@ -248,6 +230,27 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
 
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
+                isDarkMode
+                  ? "bg-slate-800 text-amber-300 border-slate-700 hover:bg-slate-700"
+                  : "bg-gray-100 text-gray-700 border-gray-200 hover:bg-gray-200"
+              }`}
+            >
+              {isDarkMode ? (
+                <Sun className="w-3.5 h-3.5 text-amber-400" />
+              ) : (
+                <Moon className="w-3.5 h-3.5 text-indigo-600" />
+              )}
+              <span className="hidden sm:inline">{isDarkMode ? "Light Mode" : "Dark Mode"}</span>
+              <span className={`w-7 h-3.5 rounded-full p-0.5 transition-colors flex items-center ${isDarkMode ? "bg-[#ff5a1f] justify-end" : "bg-gray-400 justify-start"}`}>
+                <span className="w-2.5 h-2.5 rounded-full bg-white shadow-xs" />
+              </span>
+            </button>
+
             <div 
               className="flex items-center gap-2.5 sm:gap-3 cursor-pointer hover:bg-gray-100 p-1.5 sm:p-2 rounded-xl transition-colors"
               onClick={() => {

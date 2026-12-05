@@ -132,7 +132,7 @@ export default function PayTokenPage({
     );
   }
 
-  const isCompleted = details.status === "completed" || details.bookings.every(b => b.payment_status.toLowerCase() === "paid");
+  const isCompleted = details.status === "completed" || (details.bookings.length > 0 && details.bookings.every(b => b.payment_status.toLowerCase() === "paid"));
 
   return (
     <div className="min-h-screen bg-[#0d1b2a] text-white flex items-center justify-center p-4 sm:p-6">

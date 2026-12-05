@@ -20,12 +20,15 @@ import {
   Calendar,
   Search,
   ArrowUpDown,
-  RotateCcw
+  RotateCcw,
+  Trash2
 } from "lucide-react";
 import { 
   createCustomPaymentLinkAction, 
   fetchCustomPaymentLinksAction,
-  refundCustomPaymentLinkAction
+  refundCustomPaymentLinkAction,
+  deleteCustomPaymentLinkAction,
+  deleteAllPendingPaymentLinksAction
 } from "@/app/actions/custom-payment-link";
 
 interface PaymentLinkItem {
@@ -405,17 +408,34 @@ export default function AdminPaymentLinksPage() {
 
         {/* Right Column: Generated Payment Links List */}
         <div className="lg:col-span-7 bg-white rounded-2xl border border-gray-200 shadow-sm p-6 sm:p-7 space-y-5">
-          <div className="flex items-center justify-between pb-4 border-b border-gray-100">
+          <div className="flex items-center justify-between pb-4 border-b border-gray-100 gap-2 flex-wrap">
             <h2 className="text-lg font-bold text-[#0d1b2a]">Generated Payment Links</h2>
-            <button
-              type="button"
-              onClick={loadHistory}
-              disabled={isLoadingHistory}
-              className="flex items-center gap-1.5 text-xs font-bold text-gray-500 hover:text-gray-800 bg-gray-50 hover:bg-gray-100 border border-gray-200 px-3 py-1.5 rounded-lg transition-colors"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isLoadingHistory ? "animate-spin text-[#ff5a1f]" : ""}`} />
-              <span>Refresh</span>
-            </button>
+            <div className="flex items-center gap-2">
+              {statusCounts.PENDING > 0 && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!confirm(`Delete all ${statusCounts.PENDING} pending payment links? Paid and refunded links will not be affected.`)) return;
+                    const res = await deleteAllPendingPaymentLinksAction();
+                    if (res.success) loadHistory();
+                    else alert(res.error || "Failed to clear pending links.");
+                  }}
+                  className="flex items-center gap-1.5 text-xs font-bold text-rose-600 hover:text-rose-800 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Clear Pending ({statusCounts.PENDING})</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={loadHistory}
+                disabled={isLoadingHistory}
+                className="flex items-center gap-1.5 text-xs font-bold text-gray-500 hover:text-gray-800 bg-gray-50 hover:bg-gray-100 border border-gray-200 px-3 py-1.5 rounded-lg transition-colors"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isLoadingHistory ? "animate-spin text-[#ff5a1f]" : ""}`} />
+                <span>Refresh</span>
+              </button>
+            </div>
           </div>
 
           {/* Filter & Sort Controls */}
@@ -581,6 +601,23 @@ export default function AdminPaymentLinksPage() {
                       >
                         <span>Open ↗</span>
                       </a>
+
+                      {/* Delete Button (for PENDING / EXPIRED links) */}
+                      {!isPaid && !isRefunded && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!confirm(`Delete pending payment link ${pl.order_code} (${pl.customer_name || "Customer"})?`)) return;
+                            const res = await deleteCustomPaymentLinkAction(pl.token);
+                            if (res.success) loadHistory();
+                            else alert(res.error || "Failed to delete link.");
+                          }}
+                          className="p-1.5 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-lg text-xs font-bold flex items-center justify-center transition-colors cursor-pointer"
+                          title="Delete Pending Link"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
 
                       {/* Refund Button (for PAID links) */}
                       {isPaid && (

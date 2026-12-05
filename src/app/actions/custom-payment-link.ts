@@ -309,3 +309,42 @@ export async function refundCustomPaymentLinkAction(params: {
     };
   }
 }
+
+export async function deleteCustomPaymentLinkAction(token: string) {
+  try {
+    const session = await checkSessionAction();
+    if (!session || (!hasUserPermission(session, "bookings:delete") && !hasUserPermission(session, "bookings:payment") && !hasUserPermission(session, "bookings:status"))) {
+      return { success: false, error: "Access denied: Permission required to delete payment links." };
+    }
+
+    const link = getDeskPaymentLinkByToken(token);
+    if (!link) {
+      return { success: false, error: "Payment link not found." };
+    }
+
+    if (link.status === "completed" || link.status === "refunded") {
+      return { success: false, error: "Paid or refunded payment links cannot be deleted." };
+    }
+
+    db.prepare("DELETE FROM desk_payment_links WHERE token = ?").run(token);
+    return { success: true };
+  } catch (err: any) {
+    console.error("[deleteCustomPaymentLinkAction Error]", err);
+    return { success: false, error: err.message || "Failed to delete payment link." };
+  }
+}
+
+export async function deleteAllPendingPaymentLinksAction() {
+  try {
+    const session = await checkSessionAction();
+    if (!session || (!hasUserPermission(session, "bookings:delete") && !hasUserPermission(session, "bookings:payment") && !hasUserPermission(session, "bookings:status"))) {
+      return { success: false, error: "Access denied: Permission required to delete pending payment links." };
+    }
+
+    const info = db.prepare("DELETE FROM desk_payment_links WHERE status = 'pending'").run();
+    return { success: true, deletedCount: info.changes || 0 };
+  } catch (err: any) {
+    console.error("[deleteAllPendingPaymentLinksAction Error]", err);
+    return { success: false, error: err.message || "Failed to clear pending payment links." };
+  }
+}

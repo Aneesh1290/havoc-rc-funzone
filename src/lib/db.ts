@@ -1938,7 +1938,7 @@ export interface DeskPaymentLinkRow {
   country_code: string;
   total_amount: number;
   booking_ids: string; // JSON array of numbers e.g. "[1, 2]"
-  status: 'pending' | 'completed' | 'expired';
+  status: 'pending' | 'completed' | 'expired' | 'refunded';
   created_at: string;
   paid_at?: string | null;
   payment_ref?: string | null;
@@ -2014,7 +2014,7 @@ export interface CashWalkinSessionRow {
   customer_phone: string;
   country_code: string;
   items_json?: string | null;
-  status: 'pending' | 'completed' | 'expired';
+  status: 'pending' | 'completed' | 'expired' | 'refunded';
   created_at: string;
   expires_at: string;
   completed_at?: string | null;

@@ -294,11 +294,11 @@ export async function refundCustomPaymentLinkAction(params: {
       UPDATE desk_payment_links
       SET status = 'refunded', payment_ref = ?
       WHERE token = ?
-    `).run(`${link.payment_ref} | REF:${refundResult.refundTxnID || refundTxnNo}`, params.token);
+    `).run(`${link.payment_ref} | REF:${refundResult.refundTxnId || refundTxnNo}`, params.token);
 
     return {
       success: true,
-      refundTxnId: refundResult.refundTxnID || refundTxnNo,
+      refundTxnId: refundResult.refundTxnId || refundTxnNo,
       refundAmount: amountToRefund
     };
   } catch (err: any) {

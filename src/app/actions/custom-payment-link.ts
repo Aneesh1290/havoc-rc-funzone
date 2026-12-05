@@ -9,8 +9,10 @@ import {
   createOnlineCheckoutHold, 
   getNextOrderNumber,
   getSiteSetting,
-  getAllDeskPaymentLinks
+  getAllDeskPaymentLinks,
+  getDeskPaymentLinkByToken
 } from "@/lib/db";
+import { processIciciRefund } from "@/lib/icici";
 import { sendPaymentLinkWhatsApp } from "@/lib/whatsapp";
 import { formatOrderNumber } from "@/lib/order-utils";
 
@@ -181,7 +183,8 @@ export async function fetchCustomPaymentLinksAction(limit: number = 100) {
     const rawLinks = getAllDeskPaymentLinks(limit);
     const links = rawLinks.map(l => {
       const orderCode = l.order_number ? formatOrderNumber(l.order_number, l.order_prefix || 'PAYDUE') : `#PL_${l.token.slice(0, 6).toUpperCase()}`;
-      const isPaid = l.status === 'completed' || (l.actual_payment_status && l.actual_payment_status.toLowerCase() === 'paid');
+      const isRefunded = l.status === 'refunded' || (l.actual_payment_status && l.actual_payment_status.toLowerCase() === 'refunded');
+      const isPaid = !isRefunded && (l.status === 'completed' || (l.actual_payment_status && l.actual_payment_status.toLowerCase() === 'paid'));
       const paymentUrl = `${returnBase}/pay/${l.token}`;
 
       // Clean phone for WhatsApp direct URL
@@ -204,7 +207,7 @@ export async function fetchCustomPaymentLinksAction(limit: number = 100) {
         customer_phone: l.customer_phone,
         country_code: l.country_code,
         amount: Number(l.total_amount),
-        status: isPaid ? 'PAID' : (l.status === 'expired' ? 'EXPIRED' : 'PENDING'),
+        status: isRefunded ? 'REFUNDED' : isPaid ? 'PAID' : (l.status === 'expired' ? 'EXPIRED' : 'PENDING'),
         created_at: l.created_at,
         paid_at: l.paid_at,
         payment_ref: l.payment_ref,
@@ -226,6 +229,83 @@ export async function fetchCustomPaymentLinksAction(limit: number = 100) {
       success: false,
       error: err.message || "Failed to load payment links",
       links: []
+    };
+  }
+}
+
+export async function refundCustomPaymentLinkAction(params: {
+  token: string;
+  refundAmount?: number;
+  reason?: string;
+}) {
+  try {
+    const session = await checkSessionAction();
+    if (!session || (!hasUserPermission(session, "bookings:payment") && !hasUserPermission(session, "bookings:status"))) {
+      return { success: false, error: "Access denied: Payment permission required to issue refunds." };
+    }
+
+    const link = getDeskPaymentLinkByToken(params.token);
+    if (!link) {
+      return { success: false, error: "Payment link not found." };
+    }
+
+    if (link.status === ("refunded" as any)) {
+      return { success: false, error: "This payment link has already been refunded." };
+    }
+
+    if (link.status !== "completed" || !link.payment_ref) {
+      return { success: false, error: "Only completed (PAID) payment links with a gateway reference can be refunded." };
+    }
+
+    const amountToRefund = params.refundAmount !== undefined ? Number(params.refundAmount) : Number(link.total_amount);
+    if (isNaN(amountToRefund) || amountToRefund <= 0 || amountToRefund > Number(link.total_amount)) {
+      return { success: false, error: `Invalid refund amount. Must be between ₹1 and ₹${link.total_amount}.` };
+    }
+
+    // Look up original merchantTxnNo (TXN_RC_...) from payment_gateway_logs
+    let originalTxnNo = link.payment_ref;
+    try {
+      const logRow = db.prepare(`
+        SELECT merchant_txn_no FROM payment_gateway_logs
+        WHERE gateway_txn_id = ? AND merchant_txn_no IS NOT NULL
+        ORDER BY id DESC LIMIT 1
+      `).get(link.payment_ref) as { merchant_txn_no?: string } | undefined;
+      if (logRow?.merchant_txn_no) {
+        originalTxnNo = logRow.merchant_txn_no;
+      }
+    } catch (_) {}
+
+    const refundTxnNo = `REF_PL_${link.id}_${Date.now().toString().slice(-4)}`;
+    const refundResult = await processIciciRefund({
+      originalTxnNo: String(originalTxnNo),
+      refundAmount: amountToRefund,
+      refundTxnNo,
+      reason: params.reason || "Staff issued refund for payment link"
+    });
+
+    if (!refundResult.success) {
+      return {
+        success: false,
+        error: refundResult.description || "ICICI gateway rejected the refund request."
+      };
+    }
+
+    db.prepare(`
+      UPDATE desk_payment_links
+      SET status = 'refunded', payment_ref = ?
+      WHERE token = ?
+    `).run(`${link.payment_ref} | REF:${refundResult.refundTxnID || refundTxnNo}`, params.token);
+
+    return {
+      success: true,
+      refundTxnId: refundResult.refundTxnID || refundTxnNo,
+      refundAmount: amountToRefund
+    };
+  } catch (err: any) {
+    console.error("[refundCustomPaymentLinkAction Error]", err);
+    return {
+      success: false,
+      error: err.message || "Failed to process refund."
     };
   }
 }

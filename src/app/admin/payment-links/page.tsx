@@ -19,11 +19,13 @@ import {
   IndianRupee,
   Calendar,
   Search,
-  ArrowUpDown
+  ArrowUpDown,
+  RotateCcw
 } from "lucide-react";
 import { 
   createCustomPaymentLinkAction, 
-  fetchCustomPaymentLinksAction 
+  fetchCustomPaymentLinksAction,
+  refundCustomPaymentLinkAction
 } from "@/app/actions/custom-payment-link";
 
 interface PaymentLinkItem {
@@ -33,7 +35,7 @@ interface PaymentLinkItem {
   customer_phone: string;
   country_code: string;
   amount: number;
-  status: 'PENDING' | 'PAID' | 'EXPIRED';
+  status: 'PENDING' | 'PAID' | 'EXPIRED' | 'REFUNDED';
   created_at: string;
   paid_at?: string | null;
   payment_ref?: string | null;
@@ -74,8 +76,15 @@ export default function AdminPaymentLinksPage() {
 
   // Filter & Sort State
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'PAID' | 'EXPIRED'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'PAID' | 'EXPIRED' | 'REFUNDED'>('ALL');
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'amount_desc' | 'amount_asc'>('newest');
+
+  // Refund Modal State
+  const [refundTarget, setRefundTarget] = useState<PaymentLinkItem | null>(null);
+  const [refundAmount, setRefundAmount] = useState<string>("");
+  const [refundReason, setRefundReason] = useState<string>("Customer requested refund");
+  const [isRefunding, setIsRefunding] = useState<boolean>(false);
+  const [refundError, setRefundError] = useState<string | null>(null);
 
   const statusCounts = useMemo(() => {
     return {
@@ -83,6 +92,7 @@ export default function AdminPaymentLinksPage() {
       PENDING: links.filter((l) => l.status === 'PENDING').length,
       PAID: links.filter((l) => l.status === 'PAID').length,
       EXPIRED: links.filter((l) => l.status === 'EXPIRED').length,
+      REFUNDED: links.filter((l) => l.status === 'REFUNDED').length,
     };
   }, [links]);
 
@@ -473,12 +483,15 @@ export default function AdminPaymentLinksPage() {
             <div className="space-y-3.5 max-h-[750px] overflow-y-auto pr-1">
               {filteredLinks.map((pl) => {
                 const isPaid = pl.status === "PAID";
+                const isRefunded = pl.status === "REFUNDED";
                 const isExpired = pl.status === "EXPIRED";
-                const statusBadgeBg = isPaid 
-                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                  : isExpired 
-                    ? "bg-red-50 text-red-600 border-red-200"
-                    : "bg-amber-50 text-amber-700 border-amber-200";
+                const statusBadgeBg = isRefunded
+                  ? "bg-rose-50 text-rose-700 border-rose-200"
+                  : isPaid
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                    : isExpired 
+                      ? "bg-red-50 text-red-600 border-red-200"
+                      : "bg-amber-50 text-amber-700 border-amber-200";
 
                 const dateStr = pl.created_at ? new Intl.DateTimeFormat("en-IN", {
                   month: "short",
@@ -568,6 +581,24 @@ export default function AdminPaymentLinksPage() {
                       >
                         <span>Open ↗</span>
                       </a>
+
+                      {/* Refund Button (for PAID links) */}
+                      {isPaid && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRefundTarget(pl);
+                            setRefundAmount(String(pl.amount));
+                            setRefundReason("Customer requested refund");
+                            setRefundError(null);
+                          }}
+                          className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                          title="Issue ICICI Refund"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>Refund</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -577,6 +608,110 @@ export default function AdminPaymentLinksPage() {
         </div>
 
       </div>
+
+      {/* Refund Modal */}
+      {refundTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs animate-in fade-in duration-150"
+          onClick={() => !isRefunding && setRefundTarget(null)}
+        >
+          <div
+            className="w-full max-w-md bg-white rounded-2xl border border-gray-200 shadow-2xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-200">
+                  <RotateCcw className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-[#0d1b2a]">Issue ICICI Refund</h3>
+                  <p className="text-xs text-gray-500">
+                    {refundTarget.customer_name || "Customer"} • {refundTarget.order_code}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-gray-600 mb-1">
+                  Refund Amount (₹) (Max: ₹{refundTarget.amount.toFixed(2)})
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  min="1"
+                  max={refundTarget.amount}
+                  value={refundAmount}
+                  onChange={(e) => setRefundAmount(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold text-[#0d1b2a] focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-gray-600 mb-1">
+                  Reason
+                </label>
+                <input
+                  type="text"
+                  value={refundReason}
+                  onChange={(e) => setRefundReason(e.target.value)}
+                  placeholder="Customer requested refund"
+                  className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm text-[#0d1b2a] focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+                />
+              </div>
+
+              {refundError && (
+                <div className="p-2.5 bg-red-50 border border-red-200 rounded-xl text-xs font-medium text-red-700 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{refundError}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
+              <button
+                type="button"
+                disabled={isRefunding}
+                onClick={() => setRefundTarget(null)}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-100 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isRefunding}
+                onClick={async () => {
+                  const amt = parseFloat(refundAmount);
+                  if (isNaN(amt) || amt <= 0 || amt > refundTarget.amount) {
+                    setRefundError(`Enter a valid amount between ₹1 and ₹${refundTarget.amount}`);
+                    return;
+                  }
+                  setIsRefunding(true);
+                  setRefundError(null);
+                  const res = await refundCustomPaymentLinkAction({
+                    token: refundTarget.token,
+                    refundAmount: amt,
+                    reason: refundReason.trim() || "Customer requested refund",
+                  });
+                  setIsRefunding(false);
+                  if (!res.success) {
+                    setRefundError(res.error || "Refund failed.");
+                    return;
+                  }
+                  setRefundTarget(null);
+                  loadHistory();
+                }}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-sm flex items-center gap-1.5 disabled:opacity-60"
+              >
+                {isRefunding && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Confirm Refund</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

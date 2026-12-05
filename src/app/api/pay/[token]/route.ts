@@ -123,6 +123,8 @@ export async function POST(
           time_slot: "Custom Payment",
           quantity: 1,
           itemTotal: Number(link.total_amount),
+          isCustomPaymentLink: true,
+          deskLinkToken: token,
         }];
 
     // Generate temporary txn ID strictly <= 20 chars

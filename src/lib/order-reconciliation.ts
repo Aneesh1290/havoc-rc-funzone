@@ -51,6 +51,19 @@ export async function confirmPaidOrderFromHold(params: {
   const items = JSON.parse(holdRow.items_json || '[]');
   const totalBaseCost = items.reduce((sum: number, i: any) => sum + (Number(i.itemTotal) || 0), 0);
 
+  // Standalone Custom Payment Link: mark desk_payment_links completed WITHOUT creating a booking
+  if (items.length > 0 && items[0]?.isCustomPaymentLink && items[0]?.deskLinkToken) {
+    const linkToken = String(items[0].deskLinkToken);
+    db.prepare(`
+      UPDATE desk_payment_links
+      SET status = 'completed', paid_at = datetime('now'), payment_ref = ?
+      WHERE token = ?
+    `).run(txnID, linkToken);
+    deleteOnlineCheckoutHold(baseOrderId);
+    const shortCode = `#PL_${linkToken.slice(0, 6).toUpperCase()}`;
+    return { success: true, orderId: shortCode, orderNumber: 0 };
+  }
+
   let finalOrderId = "";
   let formattedOrderCode = "";
 

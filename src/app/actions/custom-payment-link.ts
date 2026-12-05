@@ -44,54 +44,9 @@ export async function createCustomPaymentLinkAction(params: CreateCustomPaymentL
     const purpose = (params.purpose || "").trim() || "Custom Payment";
     const notes = (params.notes || "").trim();
 
-    // 1. Get next order number for this custom payment order
-    const orderNumber = getNextOrderNumber();
-    const formattedOrderCode = formatOrderNumber(orderNumber, "PAYDUE");
-
-    // 2. Resolve a ticket ID (dedicated ORGANISATION_RESERVATION or fallback)
-    let ticket = db.prepare("SELECT id FROM tickets WHERE UPPER(name) = 'ORGANISATION_RESERVATION'").get() as { id: number } | undefined;
-    if (!ticket) {
-      ticket = db.prepare("SELECT id FROM tickets LIMIT 1").get() as { id: number } | undefined;
-    }
-    const ticketId = ticket?.id || 1;
-
-    // 3. Current IST / local date string
-    const todayStr = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Kolkata",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit"
-    }).format(new Date());
-
-    const createdAt = new Date().toISOString();
-    const fullTag = `CUSTOM_PAYMENT_LINK,DESK_LINK${notes ? `,NOTE:${notes.replace(/,/g, ' ')}` : ''}`;
-
-    // 4. Create the booking entry in SQLite so it appears in Bookings and syncs cleanly
-    const ins = db.prepare(`
-      INSERT INTO bookings (
-        order_number, ticket_id, booking_date, time_slot, quantity,
-        customer_name, customer_email, customer_phone, total_amount,
-        payment_status, fulfillment_status, created_at, order_prefix, tags, special_requests
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Unpaid', 'Unfulfilled', ?, 'PAYDUE', ?, ?)
-    `).run(
-      orderNumber,
-      ticketId,
-      todayStr,
-      purpose,
-      1,
-      cleanName,
-      cleanEmail,
-      cleanPhone ? `${countryCode} ${cleanPhone}` : "",
-      amount,
-      createdAt,
-      fullTag,
-      notes || purpose
-    );
-
-    const bookingId = Number(ins.lastInsertRowid);
-
-    // 5. Generate secure desk payment token
+    // 1. Generate secure desk payment token WITHOUT creating an order in bookings
     const token = crypto.randomBytes(16).toString("hex");
+    const shortCode = `#PL_${token.slice(0, 6).toUpperCase()}`;
 
     createDeskPaymentLink({
       token,
@@ -99,12 +54,23 @@ export async function createCustomPaymentLinkAction(params: CreateCustomPaymentL
       customer_phone: cleanPhone || "9999999999",
       country_code: countryCode,
       total_amount: amount,
-      booking_ids: [bookingId],
+      booking_ids: [],
     });
 
-    // 6. Pre-create online hold record for ICICI callback verification
+    // 2. Current IST / local date string
+    const todayStr = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).format(new Date());
+
+    // 3. Pre-create online hold record for ICICI callback verification
     const attemptSuffix = Date.now().toString().slice(-6);
     const tempTxnId = `TXN_RC_${attemptSuffix}`;
+
+    const defaultTicket = db.prepare("SELECT id FROM tickets WHERE active = 1 ORDER BY id ASC LIMIT 1").get() as { id: number } | undefined;
+    const ticketId = defaultTicket?.id || 1;
 
     createOnlineCheckoutHold({
       txn_id: tempTxnId,
@@ -121,11 +87,14 @@ export async function createCustomPaymentLinkAction(params: CreateCustomPaymentL
         timeSlot: purpose,
         time_slot: purpose,
         quantity: 1,
-        itemTotal: amount,
-        bookingId: bookingId
+        itemTotal: amount
       }]),
       whatsapp_consent: 1,
     });
+
+    const formattedOrderCode = shortCode;
+    const orderNumber = 0;
+    const bookingId = 0;
 
     // 7. Base application URL
     const returnBase = process.env.ICICI_RETURN_BASE 

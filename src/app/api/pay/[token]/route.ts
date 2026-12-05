@@ -90,31 +90,40 @@ export async function POST(
     const bookingIds: number[] = JSON.parse(link.booking_ids || "[]");
     const bookings = bookingIds.map(id => getBookingById(id)).filter(Boolean);
 
-    if (bookings.length === 0) {
-      return NextResponse.json({ error: "No bookings found for this payment link." }, { status: 404 });
-    }
-
     const allTickets = getTickets();
     const ticketMap = new Map(allTickets.map(t => [t.id, t]));
 
-    // Format hold items
-    const items = bookings.map((b: any) => {
-      const ticketDef = ticketMap.get(b.ticket_id);
-      return {
-        ticketId: b.ticket_id,
-        ticket_id: b.ticket_id,
-        ticketName: ticketDef?.name || b.ticket_name || "RC Session",
-        date: b.booking_date,
-        booking_date: b.booking_date,
-        timeSlot: b.time_slot,
-        time_slot: b.time_slot,
-        quantity: b.quantity || 1,
-        itemTotal: b.total_amount,
-        simulatorName: b.simulator_name,
-        simulatorSlot: b.simulator_slot,
-        bookingId: b.id,
-      };
-    });
+    // Format hold items (if standalone custom payment link with no bookingIds, create a single custom item)
+    const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    const items = bookings.length > 0
+      ? bookings.map((b: any) => {
+          const ticketDef = ticketMap.get(b.ticket_id);
+          return {
+            ticketId: b.ticket_id,
+            ticket_id: b.ticket_id,
+            ticketName: ticketDef?.name || b.ticket_name || "RC Session",
+            date: b.booking_date,
+            booking_date: b.booking_date,
+            timeSlot: b.time_slot,
+            time_slot: b.time_slot,
+            quantity: b.quantity || 1,
+            itemTotal: b.total_amount,
+            simulatorName: b.simulator_name,
+            simulatorSlot: b.simulator_slot,
+            bookingId: b.id,
+          };
+        })
+      : [{
+          ticketId: allTickets[0]?.id || 1,
+          ticket_id: allTickets[0]?.id || 1,
+          ticketName: "Custom Payment",
+          date: todayStr,
+          booking_date: todayStr,
+          timeSlot: "Custom Payment",
+          time_slot: "Custom Payment",
+          quantity: 1,
+          itemTotal: Number(link.total_amount),
+        }];
 
     // Generate temporary txn ID strictly <= 20 chars
     const attemptSuffix = Date.now().toString().slice(-6);

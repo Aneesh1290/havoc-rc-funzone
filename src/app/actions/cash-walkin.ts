@@ -30,7 +30,12 @@ export interface CreateCashWalkinParams {
 export async function createCashWalkinSessionAction(params: CreateCashWalkinParams) {
   try {
     const session = await checkSessionAction();
-    if (!session || (!hasUserPermission(session, "bookings:status") && !hasUserPermission(session, "bookings:payment"))) {
+    if (
+      !session ||
+      (!hasUserPermission(session, "bookings:checkin") &&
+        !hasUserPermission(session, "bookings:status") &&
+        !hasUserPermission(session, "bookings:payment"))
+    ) {
       return { success: false, error: "Unauthorized: Admin or desk staff permission required." };
     }
 

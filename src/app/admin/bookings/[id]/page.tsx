@@ -339,7 +339,8 @@ export default function OrderDetailPage() {
       const res = await addAddonToOrderAction({
         orderNumber: targetOrderNum,
         ticketId: Number(selectedAddonId),
-        quantity: addonQuantity
+        quantity: addonQuantity,
+        applyCoupon: addonApplyCoupon
       });
       if (!res.success) {
         setAddonError(res.error || "Failed to add add-on.");

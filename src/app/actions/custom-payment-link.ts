@@ -14,6 +14,7 @@ import {
 } from "@/lib/db";
 import { processIciciRefund } from "@/lib/icici";
 import { sendPaymentLinkWhatsApp } from "@/lib/whatsapp";
+import { sendPaymentLinkEmail } from "@/lib/email";
 import { formatOrderNumber } from "@/lib/order-utils";
 
 export interface CreateCustomPaymentLinkParams {
@@ -147,6 +148,24 @@ export async function createCustomPaymentLinkAction(params: CreateCustomPaymentL
       }
     }
 
+    // 10b. Attempt automatic Email dispatch if customerEmail is provided
+    let emailSent = false;
+    if (cleanEmail && cleanEmail.includes("@")) {
+      try {
+        const emailRes = await sendPaymentLinkEmail({
+          toEmail: cleanEmail,
+          customerName: cleanName,
+          amount,
+          purpose,
+          paymentUrl,
+          orderCode: formattedOrderCode,
+        });
+        emailSent = Boolean(emailRes?.success);
+      } catch (emailErr) {
+        console.error("[Custom Payment Link Email Error]", emailErr);
+      }
+    }
+
     return {
       success: true,
       token,
@@ -158,7 +177,8 @@ export async function createCustomPaymentLinkAction(params: CreateCustomPaymentL
       waMeUrl,
       qrUrl,
       waAutoSent,
-      waError
+      waError,
+      emailSent
     };
   } catch (err: any) {
     console.error("[createCustomPaymentLinkAction Error]", err);

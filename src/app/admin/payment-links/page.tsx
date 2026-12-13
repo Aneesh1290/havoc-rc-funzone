@@ -51,7 +51,7 @@ interface PaymentLinkItem {
 
 export default function AdminPaymentLinksPage() {
   // Form State
-  const [amount, setAmount] = useState<string>("500");
+  const [amount, setAmount] = useState<string>("0");
   const [customerName, setCustomerName] = useState<string>("");
   const [customerPhone, setCustomerPhone] = useState<string>("");
   const [countryCode, setCountryCode] = useState<string>("+91");
@@ -467,7 +467,7 @@ export default function AdminPaymentLinksPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
-              {(['ALL', 'PENDING', 'PAID', 'EXPIRED'] as const).map((st) => {
+              {(['ALL', 'PENDING', 'PAID', 'REFUNDED', 'EXPIRED'] as const).map((st) => {
                 const count = st === 'ALL' ? links.length : links.filter(l => l.status === st).length;
                 const active = statusFilter === st;
                 return (

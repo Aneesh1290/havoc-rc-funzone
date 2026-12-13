@@ -360,3 +360,51 @@ export async function sendOtpEmail(toEmail: string, otp: string, username: strin
     return { success: false, error: err.message || "Failed to send OTP email" };
   }
 }
+
+export async function sendPaymentLinkEmail(params: {
+  toEmail: string;
+  customerName: string;
+  amount: number;
+  purpose: string;
+  paymentUrl: string;
+  orderCode: string;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    const transporter = getEmailTransporter();
+    if (!transporter) {
+      return { success: false, error: "SMTP not configured" };
+    }
+    const fromName = process.env.SMTP_FROM_NAME || "Havoc RC Fun Zone";
+    const fromEmail = process.env.SMTP_FROM_EMAIL || process.env.SMTP_USER;
+
+    await transporter.sendMail({
+      from: `"${fromName}" <${fromEmail}>`,
+      to: params.toEmail,
+      subject: `Payment Link for ₹${params.amount.toLocaleString("en-IN")} (${params.purpose}) — Havoc RC Fun Zone`,
+      html: `
+        <div style="font-family: 'Inter', Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 28px; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 16px;">
+          <h2 style="margin: 0 0 8px; color: #0d1b2a;">Complete Your Payment</h2>
+          <p style="margin: 0 0 16px; color: #4b5563; font-size: 14px;">
+            Hi <strong>${params.customerName || "Customer"}</strong>, please use the secure link below to pay for <strong>${params.purpose}</strong> (${params.orderCode}).
+          </p>
+          <div style="background: #fff7ed; border: 1px solid #fed7aa; border-radius: 12px; padding: 16px; text-align: center; margin-bottom: 20px;">
+            <div style="font-size: 12px; font-weight: 700; color: #9a3412; text-transform: uppercase;">Amount Payable</div>
+            <div style="font-size: 32px; font-weight: 900; color: #0d1b2a; font-family: monospace;">₹${params.amount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</div>
+          </div>
+          <div style="text-align: center; margin-bottom: 20px;">
+            <a href="${params.paymentUrl}" style="display: inline-block; background: #ff5a1f; color: #ffffff; font-weight: 700; font-size: 14px; padding: 14px 28px; border-radius: 9999px; text-decoration: none;">
+              Pay Now Securely &rarr;
+            </a>
+          </div>
+          <p style="margin: 0; color: #6b7280; font-size: 12px; word-break: break-all;">
+            Or copy this link: <a href="${params.paymentUrl}" style="color: #ff5a1f;">${params.paymentUrl}</a>
+          </p>
+        </div>
+      `,
+    });
+    return { success: true };
+  } catch (err: any) {
+    console.error("Error sending payment link email:", err);
+    return { success: false, error: err.message || "Failed to send payment link email" };
+  }
+}

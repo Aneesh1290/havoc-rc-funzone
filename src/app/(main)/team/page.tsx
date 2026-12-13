@@ -67,7 +67,7 @@ export default function TeamPage() {
               <h2 className="text-2xl sm:text-3xl font-heading font-black mb-1.5 tracking-tight text-[#0d1b2a]">
                 {member.name}
               </h2>
-              <p className="text-xs sm:text-sm tracking-widest font-semibold uppercase text-gray-500 leading-relaxed">
+              <p className="text-xs sm:text-sm tracking-widest font-semibold uppercase text-[#ff5a1f] leading-relaxed">
                 {member.roleLines.map((line, i) => (
                   <span key={i}>
                     {line}

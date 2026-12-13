@@ -1542,9 +1542,15 @@ export function collectAndFulfillBookings(bookingIds: number[], paymentRef: stri
   const placeholders = bookingIds.map(() => '?').join(',');
   return db.prepare(`
     UPDATE bookings 
-    SET payment_status = 'Paid', fulfillment_status = 'Fulfilled', payment_ref = ?
+    SET payment_status = 'Paid',
+        fulfillment_status = 'Fulfilled',
+        deposit_amount = total_amount,
+        payment_ref = CASE 
+          WHEN payment_ref IS NOT NULL AND payment_ref != '' AND payment_ref != ? THEN payment_ref || ' | ' || ?
+          ELSE ?
+        END
     WHERE id IN (${placeholders}) OR order_number IN (${placeholders})
-  `).run(paymentRef, ...bookingIds, ...bookingIds);
+  `).run(paymentRef, paymentRef, paymentRef, ...bookingIds, ...bookingIds);
 }
 
 export function updateOrderGroupStatus(orderNum: number, paymentStatus?: string, fulfillmentStatus?: string, paymentRef?: string) {

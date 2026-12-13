@@ -107,7 +107,7 @@ export default function LoginPage() {
           <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-[#ff5a1f] to-[#ff7e4f]" />
 
           {mode === "login" ? (
-            <form onSubmit={handleSubmit} className="space-y-5">
+            <form key="login-form" onSubmit={handleSubmit} className="space-y-5">
               {successMsg && (
                 <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-2 animate-in fade-in">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -201,11 +201,11 @@ export default function LoginPage() {
               </div>
             </form>
           ) : mode === "forgot_request" ? (
-            <form onSubmit={handleRequestOtp} className="space-y-5">
+            <form key="forgot-request-form" onSubmit={handleRequestOtp} className="space-y-5">
               <div className="text-center space-y-1">
                 <h3 className="text-lg font-bold text-gray-900">Reset Admin Password</h3>
                 <p className="text-xs text-gray-500">
-                  A 6-digit OTP will be sent to the 2 configured WhatsApp numbers and 2 email IDs.
+                  A 6-digit OTP will be sent to your registered recovery contacts.
                 </p>
               </div>
 
@@ -241,7 +241,7 @@ export default function LoginPage() {
                 className="w-full flex justify-center items-center gap-2 py-3.5 px-4 rounded-xl shadow-md text-sm font-bold text-white bg-[#ff5a1f] hover:bg-[#e04812] transition-all disabled:opacity-60"
               >
                 <KeyRound className="w-4 h-4" />
-                <span>{isLoading ? "Sending OTP..." : "Send OTP to 2 Phones & 2 Emails"}</span>
+                <span>{isLoading ? "Sending OTP..." : "Send OTP"}</span>
               </button>
 
               <button
@@ -256,7 +256,7 @@ export default function LoginPage() {
               </button>
             </form>
           ) : (
-            <form onSubmit={handleVerifyReset} className="space-y-4">
+            <form key="forgot-verify-form" onSubmit={handleVerifyReset} className="space-y-4">
               <div className="text-center space-y-1">
                 <h3 className="text-lg font-bold text-gray-900">Enter OTP &amp; New Password</h3>
                 {sentDestinations && (

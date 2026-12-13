@@ -269,6 +269,17 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 <p className="text-xs text-gray-500 leading-tight">{adminRole}</p>
               </div>
             </div>
+
+            <form action={logoutAction}>
+              <button
+                type="submit"
+                title="Sign Out"
+                className="flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-bold text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 transition-colors cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Sign Out</span>
+              </button>
+            </form>
           </div>
         </header>
 

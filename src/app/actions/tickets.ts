@@ -898,6 +898,7 @@ export async function addAddonToOrderAction(params: {
   orderNumber: number;
   ticketId: number;
   quantity: number;
+  applyCoupon?: boolean;
 }) {
   const session = await checkSessionAction();
   if (!hasUserPermission(session, "bookings:status") && !hasUserPermission(session, "bookings:payment")) {
@@ -905,7 +906,7 @@ export async function addAddonToOrderAction(params: {
   }
 
   try {
-    const result = addAddonToOrder(params.orderNumber, params.ticketId, params.quantity);
+    const result = addAddonToOrder(params.orderNumber, params.ticketId, params.quantity, params.applyCoupon !== false);
     revalidatePath('/admin/bookings');
     revalidatePath(`/admin/bookings/${params.orderNumber}`);
     return { success: true, ...result };

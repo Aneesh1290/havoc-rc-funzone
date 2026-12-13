@@ -733,7 +733,8 @@ export function getAvailableAddonTickets() {
 export function addAddonToOrder(
   orderNumber: number,
   ticketId: number,
-  quantity: number = 1
+  quantity: number = 1,
+  applyCoupon: boolean = true
 ) {
   const existing = db.prepare(`
     SELECT * FROM bookings 
@@ -754,7 +755,7 @@ export function addAddonToOrder(
   const qty = Math.max(1, quantity || 1);
   const unitPrice = Number(ticket.price || 0);
   let lineTotal = Math.round(unitPrice * qty * 1.18);
-  const appliedCoupon = existing.applied_coupon ? String(existing.applied_coupon).trim() : null;
+  const appliedCoupon = applyCoupon && existing.applied_coupon ? String(existing.applied_coupon).trim() : null;
   if (appliedCoupon) {
     const coupon = db.prepare('SELECT discount_type, value FROM coupons WHERE UPPER(TRIM(code)) = UPPER(?)').get(appliedCoupon) as { discount_type: string; value: number } | undefined;
     if (coupon) {

@@ -118,6 +118,7 @@ export default function OrderDetailPage() {
 
   // Add Add-on / Activity State
   const [isAddAddonModalOpen, setIsAddAddonModalOpen] = useState(false);
+  const [addonApplyCoupon, setAddonApplyCoupon] = useState(true);
   const [availableAddons, setAvailableAddons] = useState<any[]>([]);
   const [selectedAddonId, setSelectedAddonId] = useState<number | string>("");
   const [addonQuantity, setAddonQuantity] = useState<number>(2);
@@ -2574,6 +2575,20 @@ export default function OrderDetailPage() {
                   </span>
                 </div>
               </div>
+
+              {booking?.applied_coupon && (
+                <label className="flex items-center gap-2.5 p-3 rounded-xl bg-purple-50/70 border border-purple-200 cursor-pointer text-xs font-semibold text-purple-900">
+                  <input
+                    type="checkbox"
+                    checked={addonApplyCoupon}
+                    onChange={(e) => setAddonApplyCoupon(e.target.checked)}
+                    className="w-4 h-4 rounded text-[#ff5a1f] focus:ring-[#ff5a1f]"
+                  />
+                  <span>
+                    Apply order coupon (<strong className="font-mono">{booking.applied_coupon}</strong>) to this add-on
+                  </span>
+                </label>
+              )}
 
               {addonError && (
                 <div className="text-xs text-red-600 font-bold bg-red-50 border border-red-200 p-2.5 rounded-xl flex items-start gap-1.5">

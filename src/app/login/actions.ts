@@ -3,7 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import bcrypt from "bcryptjs";
-import { getAdminUserByUsername, getAdminUserById, initDB, updateAdminPassword, getSiteSetting } from "@/lib/db";
+import { getAdminUserByUsername, getAdminUserById, initDB, updateAdminPassword, getSiteSetting, setSiteSetting } from "@/lib/db";
 import { signToken, verifyToken, AUTH_COOKIE_NAME } from "@/lib/auth";
 import { sendOtpEmail } from "@/lib/email";
 import { sendOtpWhatsApp } from "@/lib/whatsapp";
@@ -318,5 +318,36 @@ export async function verifyAndResetPasswordAction(params: {
   passwordResetOtps.delete(key);
   resetAttempts(key);
 
+  return { success: true };
+}
+
+export async function getRecoveryContactsAction() {
+  const session = await checkSessionAction();
+  if (!session) {
+    return { success: false, phone1: "", phone2: "", email1: "", email2: "" };
+  }
+  return {
+    success: true,
+    phone1: getSiteSetting("forgot_pwd_phone_1", ""),
+    phone2: getSiteSetting("forgot_pwd_phone_2", ""),
+    email1: getSiteSetting("forgot_pwd_email_1", ""),
+    email2: getSiteSetting("forgot_pwd_email_2", ""),
+  };
+}
+
+export async function saveRecoveryContactsAction(params: {
+  phone1: string;
+  phone2: string;
+  email1: string;
+  email2: string;
+}) {
+  const session = await checkSessionAction();
+  if (!session) {
+    return { success: false, error: "Unauthorized" };
+  }
+  setSiteSetting("forgot_pwd_phone_1", (params.phone1 || "").trim());
+  setSiteSetting("forgot_pwd_phone_2", (params.phone2 || "").trim());
+  setSiteSetting("forgot_pwd_email_1", (params.email1 || "").trim());
+  setSiteSetting("forgot_pwd_email_2", (params.email2 || "").trim());
   return { success: true };
 }

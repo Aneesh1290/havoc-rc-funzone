@@ -51,6 +51,7 @@ import {
   triggerAdminUpcomingAlertsManualAction,
   AdminBookingAlertSettings
 } from "@/app/actions/payment-settings";
+import { getRecoveryContactsAction, saveRecoveryContactsAction } from "@/app/login/actions";
 
 export default function SettingsPage() {
   // Password state
@@ -63,6 +64,25 @@ export default function SettingsPage() {
     error: null,
     success: null,
   });
+
+  // Forgot Password OTP Recipients state
+  const [recoveryPhone1, setRecoveryPhone1] = useState("");
+  const [recoveryPhone2, setRecoveryPhone2] = useState("");
+  const [recoveryEmail1, setRecoveryEmail1] = useState("");
+  const [recoveryEmail2, setRecoveryEmail2] = useState("");
+  const [isSavingRecovery, setIsSavingRecovery] = useState(false);
+  const [recoveryFeedback, setRecoveryFeedback] = useState<{ success: boolean; message: string } | null>(null);
+
+  useEffect(() => {
+    getRecoveryContactsAction().then((res) => {
+      if (res?.success) {
+        setRecoveryPhone1(res.phone1 || "");
+        setRecoveryPhone2(res.phone2 || "");
+        setRecoveryEmail1(res.email1 || "");
+        setRecoveryEmail2(res.email2 || "");
+      }
+    }).catch(() => {});
+  }, []);
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -1216,6 +1236,111 @@ export default function SettingsPage() {
               >
                 {isAlertSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
                 <span>{isAlertSaving ? "Saving..." : "Save Admin Alert Settings"}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        {/* ========================================================================= */}
+        {/* 3b. FORGOT PASSWORD OTP RECIPIENTS (2 PHONES & 2 EMAILS)                  */}
+        {/* ========================================================================= */}
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 sm:p-8">
+          <div className="flex items-center gap-3 border-b border-gray-100 pb-3 mb-4">
+            <KeyRound className="w-5 h-5 text-[#ff5a1f]" />
+            <div>
+              <h3 className="text-lg font-bold text-gray-900">Forgot Password OTP Recipients</h3>
+              <p className="text-xs text-gray-500">
+                When an admin clicks &ldquo;Forgot Password?&rdquo; on the login page, the 6-digit OTP is sent to these 2 WhatsApp numbers and 2 email IDs.
+              </p>
+            </div>
+          </div>
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setIsSavingRecovery(true);
+              setRecoveryFeedback(null);
+              const res = await saveRecoveryContactsAction({
+                phone1: recoveryPhone1,
+                phone2: recoveryPhone2,
+                email1: recoveryEmail1,
+                email2: recoveryEmail2,
+              });
+              setIsSavingRecovery(false);
+              if (res.success) {
+                setRecoveryFeedback({ success: true, message: "Recovery phones and emails saved!" });
+              } else {
+                setRecoveryFeedback({ success: false, message: res.error || "Failed to save." });
+              }
+            }}
+            className="space-y-4"
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-gray-600 mb-1">
+                  Phone Number 1 (WhatsApp)
+                </label>
+                <input
+                  type="tel"
+                  value={recoveryPhone1}
+                  onChange={(e) => setRecoveryPhone1(e.target.value)}
+                  placeholder="e.g. 9876543210"
+                  className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#ff5a1f]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-gray-600 mb-1">
+                  Phone Number 2 (WhatsApp)
+                </label>
+                <input
+                  type="tel"
+                  value={recoveryPhone2}
+                  onChange={(e) => setRecoveryPhone2(e.target.value)}
+                  placeholder="e.g. 9876543211"
+                  className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#ff5a1f]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-gray-600 mb-1">
+                  Email ID 1
+                </label>
+                <input
+                  type="email"
+                  value={recoveryEmail1}
+                  onChange={(e) => setRecoveryEmail1(e.target.value)}
+                  placeholder="e.g. owner1@gmail.com"
+                  className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#ff5a1f]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-gray-600 mb-1">
+                  Email ID 2
+                </label>
+                <input
+                  type="email"
+                  value={recoveryEmail2}
+                  onChange={(e) => setRecoveryEmail2(e.target.value)}
+                  placeholder="e.g. owner2@gmail.com"
+                  className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#ff5a1f]"
+                />
+              </div>
+            </div>
+
+            {recoveryFeedback && (
+              <div className={`p-3 rounded-xl text-xs font-semibold flex items-center gap-2 ${recoveryFeedback.success ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-red-50 text-red-700 border border-red-200"}`}>
+                {recoveryFeedback.success ? <Check className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
+                <span>{recoveryFeedback.message}</span>
+              </div>
+            )}
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={isSavingRecovery}
+                className="bg-[#ff5a1f] text-white px-6 py-2.5 rounded-xl text-xs font-bold hover:bg-[#e04812] transition-colors flex items-center gap-1.5 disabled:opacity-60"
+              >
+                {isSavingRecovery ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                <span>{isSavingRecovery ? "Saving..." : "Save OTP Recipients"}</span>
               </button>
             </div>
           </form>

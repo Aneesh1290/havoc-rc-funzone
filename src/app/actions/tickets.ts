@@ -476,6 +476,22 @@ export async function updateBookingStatusAction(id: number, paymentStatus?: stri
   // Update all tickets under this booking's order_number if present
   const booking = getBookingById(id) as any;
   const targetNum = (booking && booking.order_number) ? booking.order_number : id;
+
+  // Guard: Once an order is Paid or Refunded, its payment status is permanently locked
+  if (paymentStatus) {
+    const groupRows = getBookingsByOrderNumber(targetNum) as any[];
+    const hasLockedPayment = groupRows.some((b) => {
+      const st = (b.payment_status || "").toLowerCase();
+      return st === "paid" || st === "refunded";
+    });
+    if (hasLockedPayment) {
+      return {
+        success: false,
+        error: "Payment status cannot be changed once an order is Paid or Refunded. Payment history is preserved."
+      };
+    }
+  }
+
   updateOrderGroupStatus(targetNum, paymentStatus, fulfillmentStatus, paymentRef);
 
   // Cross-platform synchronization: automatically sync fulfillment and payment to Havoc Sim Podium
@@ -836,6 +852,21 @@ export async function deleteBookingsAction(ids: number[]) {
     const booking = getBookingById(id) as any;
     const targetNum = (booking && booking.order_number) ? booking.order_number : id;
     orderNumsToDelete.add(targetNum);
+  }
+
+  // Guard: Never allow deleting Paid, Partially paid, or Refunded orders (preserve payment history)
+  for (const orderNum of Array.from(orderNumsToDelete)) {
+    const groupRows = getBookingsByOrderNumber(orderNum) as any[];
+    const hasPaidOrRefunded = groupRows.some((b) => {
+      const st = (b.payment_status || "").toLowerCase();
+      return st === "paid" || st === "refunded" || st === "partially paid";
+    });
+    if (hasPaidOrRefunded) {
+      return {
+        success: false,
+        error: "Cannot delete orders that are Paid or Refunded. Payment history must be preserved."
+      };
+    }
   }
 
   // Release any associated simulator locks

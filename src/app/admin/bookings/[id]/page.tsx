@@ -937,8 +937,25 @@ export default function OrderDetailPage() {
   const itemsSubtotal = hasRecordedTotal ? Math.round((totalAmount / 1.18) * 100) / 100 : baseItemsSubtotal;
   const taxGst = Math.round((totalAmount - itemsSubtotal) * 100) / 100;
   const deposit = Number(booking?.deposit_amount || 0);
-  const amountDue = isPaid ? 0 : (booking?.payment_status === "Partially paid" ? Math.max(0, totalAmount - deposit) : totalAmount);
-  const paidAmount = isPaid ? totalAmount : (booking?.payment_status === "Partially paid" ? deposit : (deposit > 0 ? deposit : totalAmount));
+  const { computedPaid, computedDue } = orderItems.reduce(
+    (acc, item) => {
+      const itemTotal = Number(item.total_amount || 0);
+      const st = (item.payment_status || "").toLowerCase();
+      if (st === "paid") {
+        acc.computedPaid += itemTotal;
+      } else if (st === "refunded") {
+        // Refunded items have no active due
+      } else {
+        const itemDep = Number(item.deposit_amount || 0);
+        acc.computedPaid += itemDep;
+        acc.computedDue += Math.max(0, itemTotal - itemDep);
+      }
+      return acc;
+    },
+    { computedPaid: 0, computedDue: 0 }
+  );
+  const amountDue = isPaid ? 0 : (booking?.payment_status === "Partially paid" ? computedDue : Math.max(0, totalAmount - deposit));
+  const paidAmount = isPaid ? totalAmount : (booking?.payment_status === "Partially paid" ? computedPaid : (deposit > 0 ? deposit : 0));
   const discountTotal = Math.max(0, fullTariffWithGst - totalAmount);
 
   // Check strictly on the basis of payment whether this was paid through the online payment gateway

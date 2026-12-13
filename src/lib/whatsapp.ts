@@ -745,50 +745,21 @@ export async function sendOtpWhatsApp(phone: string, otp: string, username: stri
       body: JSON.stringify({
         countryCode,
         phoneNumber,
-        type: "Text",
-        data: {
-          message: `Havoc RC Fun Zone Admin Password Reset OTP for "${username}": *${otp}*\nValid for 10 minutes. Do not share this code.`,
+        type: "Template",
+        template: {
+          name: process.env.INTERAKT_OTP_TEMPLATE || "desk_checkin_otp",
+          languageCode: "en",
+          bodyValues: [otp],
+          buttonValues: {
+            "0": [otp],
+          },
         },
       }),
     });
 
     if (!response.ok) {
       const errText = await response.text();
-      console.warn(`[OTP WhatsApp] Text message failed (${response.status}: ${errText}), falling back to Interakt template...`);
-
-      const fallbackTemplate =
-        getSiteSetting("forgot_pwd_wa_template", "") ||
-        process.env.INTERAKT_OTP_TEMPLATE ||
-        getSiteSetting("admin_upcoming_template", "havoc_admin_booking_reminder");
-
-      const tplRes = await fetch("https://api.interakt.ai/v1/public/message/", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": authHeader,
-        },
-        body: JSON.stringify({
-          countryCode,
-          phoneNumber,
-          type: "Template",
-          template: {
-            name: fallbackTemplate,
-            languageCode: "en",
-            bodyValues: [
-              `OTP: ${otp}`,
-              username,
-              "Password Reset",
-              "Valid 10 mins",
-              "Havoc Admin",
-            ],
-          },
-        }),
-      });
-
-      if (!tplRes.ok) {
-        const tplErr = await tplRes.text();
-        return { success: false, error: `Interakt ${tplRes.status}: ${tplErr}` };
-      }
+      return { success: false, error: `Interakt ${response.status}: ${errText}` };
     }
     return { success: true };
   } catch (err: any) {

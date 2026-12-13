@@ -256,7 +256,7 @@ export default function LoginPage() {
               </button>
             </form>
           ) : (
-            <form key="forgot-verify-form" onSubmit={handleVerifyReset} className="space-y-4">
+            <form key="forgot-verify-form" autoComplete="off" onSubmit={handleVerifyReset} className="space-y-4">
               <div className="text-center space-y-1">
                 <h3 className="text-lg font-bold text-gray-900">Enter OTP &amp; New Password</h3>
                 {sentDestinations && (
@@ -280,6 +280,8 @@ export default function LoginPage() {
                 </label>
                 <input
                   type="text"
+                  name="otp_code"
+                  autoComplete="one-time-code"
                   required
                   maxLength={6}
                   value={resetOtp}
@@ -295,6 +297,8 @@ export default function LoginPage() {
                 </label>
                 <input
                   type="password"
+                  name="new_password"
+                  autoComplete="new-password"
                   required
                   minLength={6}
                   value={newPassword}
@@ -310,6 +314,8 @@ export default function LoginPage() {
                 </label>
                 <input
                   type="password"
+                  name="confirm_new_password"
+                  autoComplete="new-password"
                   required
                   minLength={6}
                   value={confirmPassword}

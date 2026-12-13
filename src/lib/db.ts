@@ -753,7 +753,18 @@ export function addAddonToOrder(
 
   const qty = Math.max(1, quantity || 1);
   const unitPrice = Number(ticket.price || 0);
-  const lineTotal = Math.round(unitPrice * qty * 1.18);
+  let lineTotal = Math.round(unitPrice * qty * 1.18);
+  const appliedCoupon = existing.applied_coupon ? String(existing.applied_coupon).trim() : null;
+  if (appliedCoupon) {
+    const coupon = db.prepare('SELECT discount_type, value FROM coupons WHERE UPPER(TRIM(code)) = UPPER(?)').get(appliedCoupon) as { discount_type: string; value: number } | undefined;
+    if (coupon) {
+      if (coupon.discount_type === 'percentage') {
+        lineTotal = Math.max(0, Math.round(lineTotal * (1 - Number(coupon.value || 0) / 100)));
+      } else {
+        lineTotal = Math.max(0, Math.round(lineTotal - Number(coupon.value || 0)));
+      }
+    }
+  }
   const targetOrderNum = existing.order_number || orderNumber;
 
   const info = db.prepare(`
@@ -769,9 +780,10 @@ export function addAddonToOrder(
       total_amount,
       payment_status,
       fulfillment_status,
+      applied_coupon,
       order_prefix,
       created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Unfulfilled', ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Unpaid', 'Unfulfilled', ?, ?, ?)
   `).run(
     targetOrderNum,
     ticket.id,
@@ -782,7 +794,7 @@ export function addAddonToOrder(
     existing.customer_email || '',
     existing.customer_phone || '',
     lineTotal,
-    existing.payment_status || 'Unpaid',
+    appliedCoupon,
     existing.order_prefix || 'PAYDUE',
     existing.created_at || new Date().toISOString()
   );

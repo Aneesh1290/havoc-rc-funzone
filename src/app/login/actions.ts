@@ -3,8 +3,10 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import bcrypt from "bcryptjs";
-import { getAdminUserByUsername, getAdminUserById, initDB, updateAdminPassword } from "@/lib/db";
+import { getAdminUserByUsername, getAdminUserById, initDB, updateAdminPassword, getSiteSetting } from "@/lib/db";
 import { signToken, verifyToken, AUTH_COOKIE_NAME } from "@/lib/auth";
+import { sendOtpEmail } from "@/lib/email";
+import { sendOtpWhatsApp } from "@/lib/whatsapp";
 
 // Ensure DB is initialized
 initDB();
@@ -192,6 +194,129 @@ export async function changePasswordAction(formData: FormData) {
   // Hash new password using bcrypt salt rounds = 10
   const newHash = await bcrypt.hash(newPassword, 10);
   updateAdminPassword(session.username, newHash);
+
+  return { success: true };
+}
+
+// In-memory OTP store for Forgot Password (keyed by lowercase username)
+const passwordResetOtps = new Map<string, { otp: string; expiresAt: number; attempts: number }>();
+
+function maskPhone(p: string) {
+  const digits = p.replace(/\D/g, "");
+  return digits.length >= 4 ? `******${digits.slice(-4)}` : "****";
+}
+
+function maskEmail(e: string) {
+  const [user, domain] = e.split("@");
+  if (!user || !domain) return "***";
+  return `${user.slice(0, 2)}***@${domain}`;
+}
+
+export async function requestPasswordResetOtpAction(usernameInput: string) {
+  const username = (usernameInput || "").trim();
+  if (!username) {
+    return { success: false, error: "Please enter your username." };
+  }
+
+  const admin = getAdminUserByUsername(username);
+  if (!admin) {
+    return { success: false, error: "Admin account not found." };
+  }
+
+  const phone1 = getSiteSetting("forgot_pwd_phone_1", "").trim();
+  const phone2 = getSiteSetting("forgot_pwd_phone_2", "").trim();
+  const email1 = getSiteSetting("forgot_pwd_email_1", "").trim();
+  const email2 = getSiteSetting("forgot_pwd_email_2", "").trim();
+
+  const phones = [phone1, phone2].filter(Boolean);
+  const emails = [email1, email2].filter(Boolean);
+
+  if (phones.length === 0 && emails.length === 0) {
+    return {
+      success: false,
+      error: "No recovery phone numbers or email IDs are configured in Admin Settings."
+    };
+  }
+
+  const otp = String(Math.floor(100000 + Math.random() * 900000));
+  passwordResetOtps.set(admin.username.toLowerCase(), {
+    otp,
+    expiresAt: Date.now() + 10 * 60 * 1000, // 10 minutes
+    attempts: 0,
+  });
+
+  const results = await Promise.allSettled([
+    ...phones.map((p) => sendOtpWhatsApp(p, otp, admin.username)),
+    ...emails.map((e) => sendOtpEmail(e, otp, admin.username)),
+  ]);
+
+  const anySent = results.some((r) => r.status === "fulfilled" && r.value?.success);
+  if (!anySent) {
+    return {
+      success: false,
+      error: "Failed to dispatch OTP. Please verify WhatsApp/SMTP settings."
+    };
+  }
+
+  return {
+    success: true,
+    sentToPhones: phones.map(maskPhone),
+    sentToEmails: emails.map(maskEmail),
+  };
+}
+
+export async function verifyAndResetPasswordAction(params: {
+  username: string;
+  otp: string;
+  newPassword: string;
+  confirmPassword: string;
+}) {
+  const username = (params.username || "").trim();
+  const otp = (params.otp || "").trim();
+  const newPassword = params.newPassword || "";
+  const confirmPassword = params.confirmPassword || "";
+
+  if (!username || !otp || !newPassword) {
+    return { success: false, error: "All fields are required." };
+  }
+  if (newPassword !== confirmPassword) {
+    return { success: false, error: "Passwords do not match." };
+  }
+  if (newPassword.length < 6) {
+    return { success: false, error: "New password must be at least 6 characters long." };
+  }
+
+  const admin = getAdminUserByUsername(username);
+  if (!admin) {
+    return { success: false, error: "Admin account not found." };
+  }
+
+  const key = admin.username.toLowerCase();
+  const record = passwordResetOtps.get(key);
+  if (!record) {
+    return { success: false, error: "No active OTP found. Please request a new OTP." };
+  }
+
+  if (Date.now() > record.expiresAt) {
+    passwordResetOtps.delete(key);
+    return { success: false, error: "OTP has expired. Please request a new one." };
+  }
+
+  if (record.attempts >= 5) {
+    passwordResetOtps.delete(key);
+    return { success: false, error: "Too many invalid attempts. Please request a new OTP." };
+  }
+
+  if (record.otp !== otp) {
+    record.attempts += 1;
+    passwordResetOtps.set(key, record);
+    return { success: false, error: "Invalid OTP. Please check and try again." };
+  }
+
+  const newHash = await bcrypt.hash(newPassword, 10);
+  updateAdminPassword(admin.username, newHash);
+  passwordResetOtps.delete(key);
+  resetAttempts(key);
 
   return { success: true };
 }

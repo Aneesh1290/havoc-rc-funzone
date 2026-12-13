@@ -721,3 +721,44 @@ export async function dispatchUpcomingBookingAlertsToAdmins(order: {
     errors,
   };
 }
+
+export async function sendOtpWhatsApp(phone: string, otp: string, username: string): Promise<{ success: boolean; error?: string }> {
+  try {
+    const apiKey = getSiteSetting("interakt_api_key", "") || process.env.INTERAKT_API_KEY || "";
+    if (!apiKey) {
+      return { success: false, error: "Interakt API key not configured" };
+    }
+    const digits = (phone || "").replace(/\D/g, "");
+    const phoneNumber = digits.length >= 10 ? digits.slice(-10) : digits;
+    if (!phoneNumber || phoneNumber.length < 7) {
+      return { success: false, error: "Invalid phone number" };
+    }
+    const countryCode = digits.length > 10 ? `+${digits.slice(0, digits.length - 10)}` : "+91";
+    const authHeader = apiKey.startsWith("Basic ") ? apiKey : `Basic ${apiKey}`;
+
+    const response = await fetch("https://api.interakt.ai/v1/public/message/", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": authHeader,
+      },
+      body: JSON.stringify({
+        countryCode,
+        phoneNumber,
+        type: "Text",
+        data: {
+          message: `Havoc RC Fun Zone Admin Password Reset OTP for "${username}": *${otp}*\nValid for 10 minutes. Do not share this code.`,
+        },
+      }),
+    });
+
+    if (!response.ok) {
+      const errText = await response.text();
+      return { success: false, error: `Interakt ${response.status}: ${errText}` };
+    }
+    return { success: true };
+  } catch (err: any) {
+    console.error("Error sending OTP WhatsApp:", err);
+    return { success: false, error: err.message || "Failed to send OTP WhatsApp" };
+  }
+}

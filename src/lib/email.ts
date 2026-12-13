@@ -325,3 +325,38 @@ export async function sendBookingConfirmationEmail(
     return { success: false, error: err.message || "Failed to send email" };
   }
 }
+
+export async function sendOtpEmail(toEmail: string, otp: string, username: string): Promise<{ success: boolean; error?: string }> {
+  try {
+    const transporter = getEmailTransporter();
+    if (!transporter) {
+      return { success: false, error: "SMTP not configured" };
+    }
+    const fromName = process.env.SMTP_FROM_NAME || "Havoc RC Fun Zone";
+    const fromEmail = process.env.SMTP_FROM_EMAIL || process.env.SMTP_USER;
+
+    await transporter.sendMail({
+      from: `"${fromName}" <${fromEmail}>`,
+      to: toEmail,
+      subject: `Admin Password Reset OTP: ${otp} — Havoc RC Fun Zone`,
+      html: `
+        <div style="font-family: 'Inter', Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 28px; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 16px;">
+          <h2 style="margin: 0 0 8px; color: #0d1b2a;">Admin Password Reset OTP</h2>
+          <p style="margin: 0 0 18px; color: #4b5563; font-size: 14px;">
+            A password reset was requested for admin account <strong>${username}</strong>.
+          </p>
+          <div style="background: #fff7ed; border: 2px dashed #ff5a1f; border-radius: 12px; padding: 18px; text-align: center; margin-bottom: 18px;">
+            <span style="font-size: 32px; font-weight: 900; letter-spacing: 6px; color: #0d1b2a; font-family: monospace;">${otp}</span>
+          </div>
+          <p style="margin: 0; color: #6b7280; font-size: 12px;">
+            This OTP is valid for 10 minutes. If you did not request this, please ignore this email.
+          </p>
+        </div>
+      `,
+    });
+    return { success: true };
+  } catch (err: any) {
+    console.error("Error sending OTP email:", err);
+    return { success: false, error: err.message || "Failed to send OTP email" };
+  }
+}

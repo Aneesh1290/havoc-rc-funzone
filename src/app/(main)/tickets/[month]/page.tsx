@@ -228,9 +228,9 @@ export default function BookingProductPage({ params }: { params: Promise<{ month
     const combinedMap = new Map<string, { label: string; startHour: number }>();
     // 1. Ensure all standard 30-min slots from 11AM onwards (including 12PM-2PM) are always available
     BASE_30MIN_SIM_SLOTS.forEach((s: { label: string; startHour: number }) => combinedMap.set(s.label, s));
-    // 2. Add or overlay any custom active slots loaded from Sim Podium database
+    // 2. Add or overlay any custom active slots loaded from Sim Podium database (cutoff at 10 PM)
     dbSimSlots.forEach((s) => {
-      if (s.label) {
+      if (s.label && s.startHour < 22) {
         combinedMap.set(s.label, { label: s.label, startHour: s.startHour });
       }
     });

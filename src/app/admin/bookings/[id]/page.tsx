@@ -3064,8 +3064,8 @@ export default function OrderDetailPage() {
                     </div>
                   </div>
 
-                  {/* 3 Action Modes */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {/* 2 Action Modes */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <label
                       onClick={() => setUpgradePaymentAction("due")}
                       className={`flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition-all ${
@@ -3082,24 +3082,6 @@ export default function OrderDetailPage() {
                         className="text-amber-600 focus:ring-amber-500"
                       />
                       <span>Add to Amount Due</span>
-                    </label>
-
-                    <label
-                      onClick={() => setUpgradePaymentAction("link")}
-                      className={`flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition-all ${
-                        upgradePaymentAction === "link"
-                          ? "border-indigo-600 bg-white shadow-xs font-bold text-indigo-950 ring-1 ring-indigo-500"
-                          : "border-gray-200 bg-white/60 text-gray-600 hover:bg-white"
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="upgradePaymentAction"
-                        checked={upgradePaymentAction === "link"}
-                        onChange={() => setUpgradePaymentAction("link")}
-                        className="text-indigo-600 focus:ring-indigo-500"
-                      />
-                      <span>Payment Link</span>
                     </label>
 
                     <label

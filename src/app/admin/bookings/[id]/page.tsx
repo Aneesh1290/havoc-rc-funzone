@@ -135,7 +135,8 @@ export default function OrderDetailPage() {
   const [upgradeError, setUpgradeError] = useState<string | null>(null);
 
   // Upgrade Payment State
-  const [upgradePaymentAction, setUpgradePaymentAction] = useState<'collect' | 'link' | 'complimentary'>('collect');
+  const [upgradeQty, setUpgradeQty] = useState<number>(1);
+  const [upgradePaymentAction, setUpgradePaymentAction] = useState<'due' | 'link' | 'complimentary'>('due');
   const [upgradeDiffAmount, setUpgradeDiffAmount] = useState<string>("0");
   const [upgradePaymentMode, setUpgradePaymentMode] = useState<'UPI' | 'Cash' | 'Card'>('UPI');
   const [upgradePaymentRef, setUpgradePaymentRef] = useState<string>("");
@@ -402,7 +403,8 @@ export default function OrderDetailPage() {
 
     const perkDuration = selectedTarget.perk_duration_mins || (selectedTarget.name.toUpperCase().includes("VIP_PARTICIPANT") ? 60 : 30);
     const requiredSlotsPerTicket = perkDuration >= 60 ? Math.floor(perkDuration / 30) : 1;
-    const qty = Math.max(1, upgradingItem.quantity || 1);
+    const maxQty = Math.max(1, upgradingItem.quantity || 1);
+    const qty = Math.min(maxQty, Math.max(1, upgradeQty || 1));
     const totalNeeded = qty * requiredSlotsPerTicket;
     const defaultSimName = availableSimulators[0]?.name || "Flight Sim Pro (Airbus Edition)";
     const itemDate = upgradingItem.booking_date || booking?.booking_date || new Date().toISOString().split("T")[0];
@@ -419,14 +421,15 @@ export default function OrderDetailPage() {
       });
       return sliced;
     });
-  }, [targetUpgradeTicketId, isUpgradeModalOpen, upgradingItem, upgradeTicketsList, availableSimulators, booking?.booking_date]);
+  }, [targetUpgradeTicketId, isUpgradeModalOpen, upgradingItem, upgradeTicketsList, availableSimulators, booking?.booking_date, upgradeQty]);
 
-  // Auto-calculate upgrade price difference when target ticket changes (with coupon carryover)
+  // Auto-calculate upgrade price difference when target ticket or upgradeQty changes (with coupon carryover)
   useEffect(() => {
     if (!isUpgradeModalOpen || !upgradingItem || !targetUpgradeTicketId) return;
     const selectedTarget = upgradeTicketsList.find(t => t.id === Number(targetUpgradeTicketId));
     if (!selectedTarget) return;
-    const qty = Math.max(1, upgradingItem.quantity || 1);
+    const maxQty = Math.max(1, upgradingItem.quantity || 1);
+    const qty = Math.min(maxQty, Math.max(1, upgradeQty || 1));
     const targetStandardTotal = Math.round(Number(selectedTarget.price || 0) * qty * 1.18);
     let discountedTargetTotal = targetStandardTotal;
     if (upgradeAppliedCoupon) {
@@ -436,15 +439,19 @@ export default function OrderDetailPage() {
         discountedTargetTotal = Math.max(0, Math.round(targetStandardTotal - upgradeAppliedCoupon.value));
       }
     }
-    const currentTotal = Number(upgradingItem.total_amount || 0);
-    const diff = Math.max(0, discountedTargetTotal - currentTotal);
+    const currentTotalFull = Number(upgradingItem.total_amount || 0);
+    const portionOriginalTotal = qty < maxQty
+      ? Math.round((currentTotalFull / maxQty) * qty)
+      : currentTotalFull;
+    const diff = Math.max(0, discountedTargetTotal - portionOriginalTotal);
     setUpgradeDiffAmount(String(diff));
-    setUpgradePaymentAction(diff > 0 ? 'collect' : 'complimentary');
-  }, [targetUpgradeTicketId, isUpgradeModalOpen, upgradingItem, upgradeTicketsList, upgradeAppliedCoupon]);
+    setUpgradePaymentAction(diff > 0 ? 'due' : 'complimentary');
+  }, [targetUpgradeTicketId, isUpgradeModalOpen, upgradingItem, upgradeTicketsList, upgradeAppliedCoupon, upgradeQty]);
 
   // Upgrade Handlers
   const handleOpenUpgradeModal = async (item: any) => {
     setUpgradingItem(item);
+    setUpgradeQty(1);
     setUpgradeError(null);
     setUpgradeSimChoice("now");
     setShowAllUpgradeSlots(false);
@@ -454,6 +461,7 @@ export default function OrderDetailPage() {
     setUpgradePaymentMode("UPI");
     setUpgradeSendWhatsApp(true);
     setUpgradeAppliedCoupon(null);
+    setUpgradePaymentAction('due');
     setIsUpgradeModalOpen(true);
     try {
       const couponCode = item.applied_coupon || booking?.applied_coupon || "";
@@ -517,7 +525,8 @@ export default function OrderDetailPage() {
       const isTargetVip = selectedTarget ? Boolean(selectedTarget.has_simulator_perk || (selectedTarget.name && selectedTarget.name.toUpperCase().includes("VIP_PARTICIPANT"))) : false;
       const perkDuration = isTargetVip ? (selectedTarget?.perk_duration_mins || (selectedTarget?.name?.toUpperCase().includes("VIP_PARTICIPANT") ? 60 : 30)) : 30;
       const requiredSlotsPerTicket = perkDuration >= 60 ? Math.floor(perkDuration / 30) : 1;
-      const currentQty = Math.max(1, upgradingItem.quantity || 1);
+      const maxQty = Math.max(1, upgradingItem.quantity || 1);
+      const effectiveUpgradeQty = Math.min(maxQty, Math.max(1, upgradeQty || 1));
 
       let simNameToSend: string | null | undefined = undefined;
       let simSlotToSend: string | null | undefined = undefined;
@@ -539,11 +548,11 @@ export default function OrderDetailPage() {
           } else {
             simNameToSend = upgradeSimSelections.map((s, i) => {
               const pNum = Math.floor(i / requiredSlotsPerTicket) + 1;
-              return currentQty > 1 ? `#${i + 1} (P${pNum}): ${s.simName}` : `#${i + 1}: ${s.simName}`;
+              return effectiveUpgradeQty > 1 ? `#${i + 1} (P${pNum}): ${s.simName}` : `#${i + 1}: ${s.simName}`;
             }).join(" | ");
             simSlotToSend = upgradeSimSelections.map((s, i) => {
               const pNum = Math.floor(i / requiredSlotsPerTicket) + 1;
-              return currentQty > 1 
+              return effectiveUpgradeQty > 1 
                 ? `#${i + 1} (P${pNum} - ${s.simName}): ${s.simSlot}` 
                 : `#${i + 1} (${s.simName}): ${s.simSlot}`;
             }).join(" • ");
@@ -553,7 +562,7 @@ export default function OrderDetailPage() {
 
       const parsedDiff = Math.max(0, Number(upgradeDiffAmount) || 0);
       if (upgradePaymentAction !== 'complimentary' && parsedDiff <= 0) {
-        setUpgradeError("Extra payment amount must be greater than ₹0, or select 'Complimentary (₹0 Extra)'.");
+        setUpgradeError("Extra payment amount must be greater than ₹0, or select 'Complimentary (₹0)'.");
         setIsSubmittingUpgrade(false);
         return;
       }
@@ -563,10 +572,9 @@ export default function OrderDetailPage() {
         orderNumber: targetOrderNum,
         bookingItemId: upgradingItem.id,
         targetTicketId: Number(targetUpgradeTicketId),
-        paymentConfirmed: upgradePaymentAction === 'collect',
+        upgradeQuantity: effectiveUpgradeQty,
+        paymentConfirmed: false,
         paymentAction: upgradePaymentAction,
-        paymentMode: upgradePaymentAction === 'collect' ? upgradePaymentMode : undefined,
-        paymentRef: upgradePaymentAction === 'collect' ? upgradePaymentRef : undefined,
         customDiffAmount: upgradePaymentAction === 'complimentary' ? 0 : parsedDiff,
         sendWhatsApp: upgradePaymentAction === 'link' ? upgradeSendWhatsApp : false,
         simulatorName: simNameToSend,
@@ -2624,8 +2632,13 @@ export default function OrderDetailPage() {
       {/* Upgrade Package Modal */}
       {isUpgradeModalOpen && upgradingItem && (() => {
         const currentQty = Math.max(1, upgradingItem.quantity || 1);
+        const effectiveUpgradeQty = Math.min(currentQty, Math.max(1, upgradeQty || 1));
         const currentUnitPrice = Number(upgradingItem.ticket_price || 0);
         const selectedTarget = upgradeTicketsList.find(t => t.id === Number(targetUpgradeTicketId));
+        const currentTotalFull = Number(upgradingItem.total_amount || 0);
+        const portionOriginalTotal = effectiveUpgradeQty < currentQty
+          ? Math.round((currentTotalFull / currentQty) * effectiveUpgradeQty)
+          : currentTotalFull;
 
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
@@ -2638,7 +2651,7 @@ export default function OrderDetailPage() {
                   </span>
                   <div>
                     <h3 className="font-bold text-gray-900 text-base">Upgrade Ticket Package</h3>
-                    <p className="text-xs text-gray-500">Change customer package tier & allocate perks (no payment required)</p>
+                    <p className="text-xs text-gray-500">Upgrade all or selected ticket(s) — balance goes to Amount Due</p>
                   </div>
                 </div>
                 <button
@@ -2651,8 +2664,8 @@ export default function OrderDetailPage() {
               </div>
 
               {/* Current Ticket Info Box */}
-              <div className="p-3.5 bg-gray-50 rounded-xl border border-gray-200 text-xs space-y-1">
-                <span className="text-[10px] uppercase font-bold text-gray-400 tracking-wider">Current Package</span>
+              <div className="p-3.5 bg-gray-50 rounded-xl border border-gray-200 text-xs space-y-2.5">
+                <span className="text-[10px] uppercase font-bold text-gray-400 tracking-wider block">Current Package</span>
                 <div className="flex items-center justify-between">
                   <span className="font-extrabold text-gray-900 text-sm uppercase">
                     {upgradingItem.ticket_name ? upgradingItem.ticket_name.replace("_", " ") : "Ticket"}
@@ -2661,6 +2674,42 @@ export default function OrderDetailPage() {
                     ₹{currentUnitPrice.toLocaleString('en-IN')} × {currentQty} = ₹{Math.round(currentUnitPrice * currentQty * 1.18).toLocaleString('en-IN')} (incl. GST)
                   </span>
                 </div>
+
+                {/* Partial Quantity Selector when more than 1 ticket in this row */}
+                {currentQty > 1 && (
+                  <div className="pt-2.5 border-t border-gray-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <span className="font-bold text-gray-800 block text-[11px]">
+                        How many tickets to upgrade?
+                      </span>
+                      <span className="text-[10px] text-gray-500">
+                        {effectiveUpgradeQty < currentQty
+                          ? `${effectiveUpgradeQty} will be upgraded • ${currentQty - effectiveUpgradeQty} stays ${upgradingItem.ticket_name ? upgradingItem.ticket_name.replace("_", " ") : "current"}`
+                          : `All ${currentQty} tickets will be upgraded`}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {Array.from({ length: currentQty }).map((_, idx) => {
+                        const q = idx + 1;
+                        const active = effectiveUpgradeQty === q;
+                        return (
+                          <button
+                            key={q}
+                            type="button"
+                            onClick={() => setUpgradeQty(q)}
+                            className={`px-3 py-1 rounded-lg text-xs font-black border transition-all cursor-pointer ${
+                              active
+                                ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                                : "bg-white text-gray-700 border-gray-300 hover:border-indigo-400"
+                            }`}
+                          >
+                            {q === currentQty ? `All (${q})` : q}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Target Package Selection */}
@@ -2730,8 +2779,8 @@ export default function OrderDetailPage() {
                           </span>
                           <span className="text-[11px] text-orange-800">
                             {requiredSlotsPerTicket > 1
-                              ? `Included: 1-Hour Sim Podium session per participant (${currentQty} ${currentQty === 1 ? 'person' : 'people'} • 2 × 30-min sessions each)`
-                              : `Included: 30-min session per participant (${currentQty} ${currentQty === 1 ? 'person' : 'people'})`}
+                              ? `Included: 1-Hour Sim Podium session per participant (${effectiveUpgradeQty} ${effectiveUpgradeQty === 1 ? 'person' : 'people'} • 2 × 30-min sessions each)`
+                              : `Included: 30-min session per participant (${effectiveUpgradeQty} ${effectiveUpgradeQty === 1 ? 'person' : 'people'})`}
                           </span>
                         </div>
                       </div>
@@ -2791,7 +2840,7 @@ export default function OrderDetailPage() {
                       </div>
                     ) : (
                       <div className="space-y-3.5 pt-1">
-                        {Array.from({ length: currentQty }).map((_, pIdx) => {
+                        {Array.from({ length: effectiveUpgradeQty }).map((_, pIdx) => {
                           return (
                             <div key={pIdx} className="bg-white rounded-xl border border-orange-200 p-3 shadow-2xs space-y-3">
                               <div className="flex items-center justify-between border-b border-orange-100 pb-2">
@@ -2799,7 +2848,7 @@ export default function OrderDetailPage() {
                                   <span className="w-5 h-5 rounded-full bg-orange-100 text-[#ff5a1f] flex items-center justify-center text-[10px] font-black">
                                     {pIdx + 1}
                                   </span>
-                                  <span>{currentQty > 1 ? `Participant #${pIdx + 1}` : (requiredSlotsPerTicket > 1 ? 'VIP Participant Simulator Allocation' : 'Simulator Rig & Slot Selection')}</span>
+                                  <span>{effectiveUpgradeQty > 1 ? `Participant #${pIdx + 1}` : (requiredSlotsPerTicket > 1 ? 'VIP Participant Simulator Allocation' : 'Simulator Rig & Slot Selection')}</span>
                                 </span>
                                 <span className="text-[10px] font-bold text-orange-950 uppercase tracking-wider bg-orange-100/80 px-2 py-0.5 rounded-full">
                                   {requiredSlotsPerTicket > 1 ? "1 Hour (2 Sessions)" : "30-Min Session"}
@@ -3001,11 +3050,11 @@ export default function OrderDetailPage() {
                   <div className="flex items-center justify-between border-b border-indigo-100 pb-2">
                     <div>
                       <span className="font-black text-gray-900 text-xs uppercase tracking-wide block">
-                        Extra Payment for Upgrade
+                        Upgrade Price Change {effectiveUpgradeQty < currentQty ? `(${effectiveUpgradeQty} of ${currentQty} ticket${effectiveUpgradeQty > 1 ? 's' : ''})` : ''}
                       </span>
                       <span className="text-[11px] text-gray-500">
-                        Current: ₹{Number(upgradingItem.total_amount || 0).toLocaleString("en-IN")} &rarr; New Package (incl. GST): ₹
-                        {selectedTarget ? Math.round(Number(selectedTarget.price || 0) * currentQty * 1.18).toLocaleString("en-IN") : 0}
+                        Original ({effectiveUpgradeQty}): ₹{portionOriginalTotal.toLocaleString("en-IN")} &rarr; New Package (incl. GST): ₹
+                        {selectedTarget ? Math.round(Number(selectedTarget.price || 0) * effectiveUpgradeQty * 1.18).toLocaleString("en-IN") : 0}
                       </span>
                       {upgradeAppliedCoupon && (
                         <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-200">
@@ -3018,21 +3067,21 @@ export default function OrderDetailPage() {
                   {/* 3 Action Modes */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <label
-                      onClick={() => setUpgradePaymentAction("collect")}
+                      onClick={() => setUpgradePaymentAction("due")}
                       className={`flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition-all ${
-                        upgradePaymentAction === "collect"
-                          ? "border-indigo-600 bg-white shadow-xs font-bold text-indigo-950 ring-1 ring-indigo-500"
+                        upgradePaymentAction === "due"
+                          ? "border-amber-500 bg-white shadow-xs font-bold text-amber-950 ring-1 ring-amber-400"
                           : "border-gray-200 bg-white/60 text-gray-600 hover:bg-white"
                       }`}
                     >
                       <input
                         type="radio"
                         name="upgradePaymentAction"
-                        checked={upgradePaymentAction === "collect"}
-                        onChange={() => setUpgradePaymentAction("collect")}
-                        className="text-indigo-600 focus:ring-indigo-500"
+                        checked={upgradePaymentAction === "due"}
+                        onChange={() => setUpgradePaymentAction("due")}
+                        className="text-amber-600 focus:ring-amber-500"
                       />
-                      <span>Collect at Desk</span>
+                      <span>Add to Amount Due</span>
                     </label>
 
                     <label
@@ -3080,7 +3129,7 @@ export default function OrderDetailPage() {
                     <div className="space-y-3 pt-1">
                       <div>
                         <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-600 mb-1">
-                          Extra Difference Amount (₹)
+                          Price Difference to Add to Amount Due (₹)
                         </label>
                         <input
                           type="number"
@@ -3092,34 +3141,9 @@ export default function OrderDetailPage() {
                         />
                       </div>
 
-                      {upgradePaymentAction === "collect" && (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          <div>
-                            <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-600 mb-1">
-                              Payment Mode
-                            </label>
-                            <select
-                              value={upgradePaymentMode}
-                              onChange={(e) => setUpgradePaymentMode(e.target.value as any)}
-                              className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl font-semibold text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                            >
-                              <option value="UPI">UPI</option>
-                              <option value="Cash">Cash</option>
-                              <option value="Card">Card</option>
-                            </select>
-                          </div>
-                          <div>
-                            <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-600 mb-1">
-                              Txn / Reference # (Optional)
-                            </label>
-                            <input
-                              type="text"
-                              value={upgradePaymentRef}
-                              onChange={(e) => setUpgradePaymentRef(e.target.value)}
-                              placeholder="e.g. UPI Ref / Cash"
-                              className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                            />
-                          </div>
+                      {upgradePaymentAction === "due" && (
+                        <div className="p-2.5 bg-amber-50/80 border border-amber-200 rounded-xl text-[11px] text-amber-900">
+                          <strong>₹{Number(upgradeDiffAmount || 0).toLocaleString("en-IN")}</strong> will be added to <strong>Amount Due</strong> (status becomes <em>Partially paid</em>). Collect it later or during <strong>Desk Check-In</strong>.
                         </div>
                       )}
 
@@ -3179,8 +3203,8 @@ export default function OrderDetailPage() {
                       <span>
                         {upgradePaymentAction === "link"
                           ? "Upgrade & Generate Link"
-                          : upgradePaymentAction === "collect"
-                          ? "Collect & Apply Upgrade"
+                          : upgradePaymentAction === "due"
+                          ? "Apply Upgrade & Update Due"
                           : "Confirm Complimentary Upgrade"}
                       </span>
                     </button>

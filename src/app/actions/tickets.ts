@@ -935,8 +935,9 @@ export async function upgradeBookingItemAction(params: {
   orderNumber: number;
   bookingItemId: number;
   targetTicketId: number;
+  upgradeQuantity?: number;
   paymentConfirmed?: boolean;
-  paymentAction?: 'collect' | 'link' | 'complimentary';
+  paymentAction?: 'due' | 'collect' | 'link' | 'complimentary';
   paymentMode?: string;
   paymentRef?: string;
   customDiffAmount?: number | null;
@@ -952,21 +953,25 @@ export async function upgradeBookingItemAction(params: {
   try {
     const bookingRow = getBookingById(params.bookingItemId) as any;
     const orderCode = formatOrderNumber(params.orderNumber, bookingRow?.order_prefix);
+    const currentQty = Math.max(1, Number(bookingRow?.quantity || 1));
+    const effectiveUpgradeQty = Math.min(currentQty, Math.max(1, Number(params.upgradeQuantity ?? currentQty)));
+    const isPartialSplit = effectiveUpgradeQty < currentQty;
 
-    // If item had existing simulator slots and new ones are being set (or cleared), release old ones
-    if (bookingRow?.simulator_name && bookingRow?.simulator_slot && params.simulatorName !== undefined) {
+    // Only release old simulator slots if upgrading the ENTIRE row (not when splitting a partial quantity)
+    if (!isPartialSplit && bookingRow?.simulator_name && bookingRow?.simulator_slot && params.simulatorName !== undefined) {
       await releaseSimulatorSlots(orderCode, params.bookingItemId).catch(err => console.error("Error releasing old sim slots:", err));
     }
 
     const result = upgradeBookingItem(params);
+    const targetBookingId = result.upgradedBookingItemId || params.bookingItemId;
 
-    // If new simulator slot was selected, lock it in PostgreSQL
+    // If new simulator slot was selected, lock it in PostgreSQL against the upgraded booking item
     if (params.simulatorName && params.simulatorSlot && !params.simulatorName.toLowerCase().includes("pending") && !params.simulatorSlot.toLowerCase().includes("pending")) {
       const assignments = parseSimulatorSlotAssignments(params.simulatorName, params.simulatorSlot);
       for (let idx = 0; idx < assignments.length; idx++) {
         const item = assignments[idx];
         if (item.simulatorName && item.slotLabel) {
-          const itemOrderId = assignments.length > 1 ? `${orderCode}_${params.bookingItemId}_${idx + 1}` : `${orderCode}_${params.bookingItemId}`;
+          const itemOrderId = assignments.length > 1 ? `${orderCode}_${targetBookingId}_${idx + 1}` : `${orderCode}_${targetBookingId}`;
           await lockSimulatorSlot({
             simulatorName: item.simulatorName,
             bookingDate: bookingRow?.booking_date || new Date().toISOString().split('T')[0],
@@ -1003,7 +1008,7 @@ export async function upgradeBookingItemAction(params: {
         customer_phone: cleanMobile,
         country_code: "+91",
         total_amount: diffAmount,
-        booking_ids: [params.bookingItemId],
+        booking_ids: [targetBookingId],
       });
 
       const returnBase = process.env.ICICI_RETURN_BASE

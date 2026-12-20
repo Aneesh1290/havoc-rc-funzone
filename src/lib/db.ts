@@ -819,8 +819,9 @@ export function removeBookingItem(bookingItemId: number) {
 export function upgradeBookingItem(params: {
   bookingItemId: number;
   targetTicketId: number;
+  upgradeQuantity?: number;
   paymentConfirmed?: boolean;
-  paymentAction?: 'collect' | 'link' | 'complimentary';
+  paymentAction?: 'due' | 'collect' | 'link' | 'complimentary';
   paymentMode?: string;
   paymentRef?: string;
   customDiffAmount?: number | null;
@@ -843,47 +844,75 @@ export function upgradeBookingItem(params: {
     throw new Error(`Target ticket #${params.targetTicketId} not found.`);
   }
 
-  const qty = Math.max(1, current.quantity || 1);
+  const currentQty = Math.max(1, Number(current.quantity || 1));
+  const upgradeQty = Math.min(currentQty, Math.max(1, Number(params.upgradeQuantity ?? currentQty)));
+  const isPartialSplit = upgradeQty < currentQty;
+  const remainingQty = currentQty - upgradeQty;
   const targetPrice = Number(target.price || 0);
 
   const currentTotalAmount = Number(current.total_amount || 0);
   const currentPrevStatus = (current.payment_status || '').toLowerCase();
-  const alreadyPaid =
+  const currentDepositRaw = Number(current.deposit_amount || 0);
+  const currentAlreadyPaid =
     currentPrevStatus === 'paid'
       ? currentTotalAmount
       : currentPrevStatus === 'partially paid'
-        ? Number(current.deposit_amount || 0)
+        ? currentDepositRaw
         : 0;
 
-  const targetStandardLineTotal = Math.round(targetPrice * qty * 1.18);
-  const action = params.paymentAction || 'complimentary';
+  // Proportional split of the original item's total and paid amounts
+  const portionOriginalTotal = isPartialSplit
+    ? Math.round((currentTotalAmount / currentQty) * upgradeQty)
+    : currentTotalAmount;
+  const portionAlreadyPaid = isPartialSplit
+    ? Math.round((currentAlreadyPaid / currentQty) * upgradeQty)
+    : currentAlreadyPaid;
+
+  const remainingTotal = currentTotalAmount - portionOriginalTotal;
+  const remainingDeposit = Math.max(0, currentAlreadyPaid - portionAlreadyPaid);
+
+  const targetStandardLineTotal = Math.round(targetPrice * upgradeQty * 1.18);
+  const action = params.paymentAction || 'due';
   const diffAmount = Math.max(0, Number(params.customDiffAmount ?? 0));
 
-  let newTotalAmount = currentTotalAmount > 0 ? currentTotalAmount : targetStandardLineTotal;
-  let newDepositAmount = Number(current.deposit_amount || 0);
+  let newTotalAmount = portionOriginalTotal > 0 ? portionOriginalTotal : targetStandardLineTotal;
+  let newDepositAmount = portionAlreadyPaid;
   let newPaymentStatus = current.payment_status || 'Paid';
   let newPaymentRef = current.payment_ref || null;
-  let tagNote = `[Upgraded from ${current.current_ticket_name} to ${target.name} (Qty ${qty}) - Complimentary / ₹0 extra]`;
+  let tagNote = isPartialSplit
+    ? `[Split & Upgraded ${upgradeQty} of ${currentQty} from ${current.current_ticket_name} to ${target.name} - Complimentary / ₹0 extra]`
+    : `[Upgraded from ${current.current_ticket_name} to ${target.name} (Qty ${upgradeQty}) - Complimentary / ₹0 extra]`;
 
-  if (action === 'collect' && diffAmount > 0) {
-    newTotalAmount = currentTotalAmount + diffAmount;
-    newDepositAmount = alreadyPaid + diffAmount;
+  if (action === 'due' && diffAmount > 0) {
+    newTotalAmount = portionOriginalTotal + diffAmount;
+    newDepositAmount = portionAlreadyPaid;
+    newPaymentStatus = portionAlreadyPaid > 0 ? 'Partially paid' : (current.payment_status || 'Unpaid');
+    tagNote = isPartialSplit
+      ? `[Split & Upgraded ${upgradeQty} of ${currentQty} from ${current.current_ticket_name} to ${target.name}: +₹${diffAmount} added to Amount Due]`
+      : `[Upgraded from ${current.current_ticket_name} to ${target.name} (Qty ${upgradeQty}): +₹${diffAmount} added to Amount Due]`;
+  } else if (action === 'collect' && diffAmount > 0) {
+    newTotalAmount = portionOriginalTotal + diffAmount;
+    newDepositAmount = portionAlreadyPaid + diffAmount;
     newPaymentStatus = newDepositAmount >= newTotalAmount ? 'Paid' : 'Partially paid';
     const modeStr = params.paymentMode || 'Desk';
     const refPart = params.paymentRef ? ` (${params.paymentRef.trim()})` : '';
     const upgradeRefText = `Upgrade ${modeStr}${refPart}: +₹${diffAmount}`;
     newPaymentRef = current.payment_ref ? `${current.payment_ref} | ${upgradeRefText}` : upgradeRefText;
-    tagNote = `[Upgraded from ${current.current_ticket_name} to ${target.name} (Qty ${qty}): +₹${diffAmount} collected via ${modeStr}${refPart}]`;
+    tagNote = isPartialSplit
+      ? `[Split & Upgraded ${upgradeQty} of ${currentQty} from ${current.current_ticket_name} to ${target.name}: +₹${diffAmount} collected via ${modeStr}${refPart}]`
+      : `[Upgraded from ${current.current_ticket_name} to ${target.name} (Qty ${upgradeQty}): +₹${diffAmount} collected via ${modeStr}${refPart}]`;
   } else if (action === 'link' && diffAmount > 0) {
-    newTotalAmount = currentTotalAmount + diffAmount;
-    newDepositAmount = alreadyPaid;
-    newPaymentStatus = alreadyPaid > 0 ? 'Partially paid' : (current.payment_status || 'Unpaid');
-    tagNote = `[Upgraded from ${current.current_ticket_name} to ${target.name} (Qty ${qty}): +₹${diffAmount} due via Payment Link]`;
+    newTotalAmount = portionOriginalTotal + diffAmount;
+    newDepositAmount = portionAlreadyPaid;
+    newPaymentStatus = portionAlreadyPaid > 0 ? 'Partially paid' : (current.payment_status || 'Unpaid');
+    tagNote = isPartialSplit
+      ? `[Split & Upgraded ${upgradeQty} of ${currentQty} from ${current.current_ticket_name} to ${target.name}: +₹${diffAmount} due via Payment Link]`
+      : `[Upgraded from ${current.current_ticket_name} to ${target.name} (Qty ${upgradeQty}): +₹${diffAmount} due via Payment Link]`;
   }
 
   // Handle simulator perk: if passed, update; if target has no simulator perk and was not specified, clear it
-  let simNameVal = current.simulator_name;
-  let simSlotVal = current.simulator_slot;
+  let simNameVal = isPartialSplit ? null : current.simulator_name;
+  let simSlotVal = isPartialSplit ? null : current.simulator_slot;
   if (params.simulatorName !== undefined) {
     simNameVal = params.simulatorName;
   } else if (!target.has_simulator_perk && !target.name.toUpperCase().includes('VIP')) {
@@ -895,36 +924,106 @@ export function upgradeBookingItem(params: {
     simSlotVal = null;
   }
 
-  db.prepare(`
-    UPDATE bookings 
-    SET ticket_id = ?,
-        total_amount = ?,
-        deposit_amount = ?,
-        payment_status = ?,
-        payment_ref = ?,
-        category_wristband_number = NULL, -- Reset category wristband so staff issues upgraded band
-        simulator_name = ?,
-        simulator_slot = ?,
-        tags = CASE 
-          WHEN tags IS NULL OR tags = '' THEN ?
-          ELSE tags || ' ' || ?
-        END
-    WHERE id = ?
-  `).run(
-    target.id,
-    newTotalAmount,
-    newDepositAmount,
-    newPaymentStatus,
-    newPaymentRef,
-    simNameVal,
-    simSlotVal,
-    tagNote,
-    tagNote,
-    params.bookingItemId
-  );
+  let upgradedBookingItemId = params.bookingItemId;
+
+  const runUpgradeTxn = db.transaction(() => {
+    if (isPartialSplit) {
+      // 1. Reduce quantity & amount on the original row (keeps its original ticket, paid status, payment_ref, wristband)
+      const splitNote = `[Split: ${upgradeQty} ticket(s) upgraded to ${target.name}]`;
+      db.prepare(`
+        UPDATE bookings
+        SET quantity = ?,
+            total_amount = ?,
+            deposit_amount = ?,
+            tags = CASE
+              WHEN tags IS NULL OR tags = '' THEN ?
+              ELSE tags || ' ' || ?
+            END
+        WHERE id = ?
+      `).run(
+        remainingQty,
+        remainingTotal,
+        currentPrevStatus === 'partially paid' ? remainingDeposit : (currentPrevStatus === 'paid' ? remainingTotal : currentDepositRaw),
+        splitNote,
+        splitNote,
+        params.bookingItemId
+      );
+
+      // 2. Insert a new booking row under the same order_number for the upgraded ticket(s)
+      const mergedTags = current.tags ? `${current.tags} ${tagNote}` : tagNote;
+      const insertInfo = db.prepare(`
+        INSERT INTO bookings (
+          order_number, ticket_id, booking_date, time_slot, quantity,
+          customer_name, customer_email, customer_phone, total_amount, deposit_amount,
+          payment_status, fulfillment_status, simulator_name, simulator_slot,
+          created_at, payment_ref, icici_txn_id, applied_coupon, order_prefix, tags,
+          organization_name, organization_type, special_requests
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        current.order_number || current.id,
+        target.id,
+        current.booking_date,
+        current.time_slot,
+        upgradeQty,
+        current.customer_name,
+        current.customer_email || '',
+        current.customer_phone || '',
+        newTotalAmount,
+        newDepositAmount,
+        newPaymentStatus,
+        current.fulfillment_status || 'Unfulfilled',
+        simNameVal,
+        simSlotVal,
+        current.created_at || new Date().toISOString(),
+        newPaymentRef,
+        current.icici_txn_id || null,
+        current.applied_coupon || null,
+        current.order_prefix || 'PAYDUE',
+        mergedTags,
+        current.organization_name || null,
+        current.organization_type || null,
+        current.special_requests || null
+      );
+      upgradedBookingItemId = Number(insertInfo.lastInsertRowid);
+    } else {
+      db.prepare(`
+        UPDATE bookings 
+        SET ticket_id = ?,
+            total_amount = ?,
+            deposit_amount = ?,
+            payment_status = ?,
+            payment_ref = ?,
+            category_wristband_number = NULL, -- Reset category wristband so staff issues upgraded band
+            simulator_name = ?,
+            simulator_slot = ?,
+            tags = CASE 
+              WHEN tags IS NULL OR tags = '' THEN ?
+              ELSE tags || ' ' || ?
+            END
+        WHERE id = ?
+      `).run(
+        target.id,
+        newTotalAmount,
+        newDepositAmount,
+        newPaymentStatus,
+        newPaymentRef,
+        simNameVal,
+        simSlotVal,
+        tagNote,
+        tagNote,
+        params.bookingItemId
+      );
+    }
+  });
+
+  runUpgradeTxn();
 
   return {
     success: true,
+    isPartialSplit,
+    upgradedQuantity: upgradeQty,
+    remainingQuantity: remainingQty,
+    upgradedBookingItemId,
     previousTicket: current.current_ticket_name,
     upgradedTicket: target.name,
     unitDifference: 0,

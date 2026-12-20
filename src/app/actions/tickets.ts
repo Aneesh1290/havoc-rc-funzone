@@ -173,7 +173,7 @@ export async function addBookingAction(
   if (!result) return null;
 
   const effectiveOrderNum = result.orderNumber || result.id;
-  const orderId = formatOrderNumber(effectiveOrderNum, result.createdAt, 'Unpaid');
+  const orderId = formatOrderNumber(effectiveOrderNum, result.orderPrefix, result.paymentStatus);
 
   // If this booking has an attached simulator session, lock it in the shared PostgreSQL database
   if (simulatorName && simulatorSlot && result?.id) {
@@ -221,7 +221,7 @@ export async function addBookingAction(
         totalAmount,
         simulatorName,
         simulatorSlot,
-        paymentStatus: 'Unpaid'
+        paymentStatus: result.paymentStatus
       }).catch(err => {
         console.error("Async confirmation email error:", err);
       });
@@ -248,7 +248,7 @@ export async function addBookingAction(
         totalAmount,
         simulatorName,
         simulatorSlot,
-        paymentStatus: 'Unpaid'
+        paymentStatus: result.paymentStatus
       }).catch(err => {
         console.error("Async confirmation WhatsApp error:", err);
       });
@@ -264,7 +264,7 @@ export async function addBookingAction(
         totalAmount,
         simulatorName,
         simulatorSlot,
-        paymentStatus: 'Unpaid'
+        paymentStatus: result.paymentStatus
       }).catch(err => {
         console.error("Async admin confirmation WhatsApp alert error:", err);
       });
@@ -322,7 +322,7 @@ export async function createBatchOrderAction(
   const result = addBatchBooking(items, customerName, customerEmail, customerPhone, appliedCoupon, initialPaymentStatus);
   if (!result) return null;
 
-  const orderId = formatOrderNumber(result.orderNumber, result.createdAt, initialPaymentStatus);
+  const orderId = formatOrderNumber(result.orderNumber, result.orderPrefix, result.paymentStatus);
 
   // Lock simulator slots for any items with simulator sessions
   for (let itemIdx = 0; itemIdx < items.length; itemIdx++) {
@@ -409,7 +409,7 @@ export async function createBatchOrderAction(
         customerName,
         customerPhone,
         totalAmount,
-        paymentStatus: 'Unpaid',
+        paymentStatus: result.paymentStatus,
         items: orderItems
       }).catch(err => {
         console.error("Async batch confirmation WhatsApp error:", err);
@@ -420,7 +420,7 @@ export async function createBatchOrderAction(
         customerName,
         customerPhone,
         totalAmount,
-        paymentStatus: 'Unpaid',
+        paymentStatus: result.paymentStatus,
         items: orderItems
       }).catch(err => {
         console.error("Async batch admin confirmation WhatsApp alert error:", err);

@@ -2321,12 +2321,16 @@ export function addBatchBooking(
   const orderNumber = getNextOrderNumber();
   const cleanCoupon = appliedCoupon ? appliedCoupon.trim().toUpperCase() : null;
 
+  const totalAmount = items.reduce((sum, item) => sum + (Number(item.itemTotal) || 0), 0);
+  const effectivePaymentStatus = totalAmount <= 0 ? 'Paid' : paymentStatus;
+  const orderPrefix = (effectivePaymentStatus.toLowerCase() === 'paid' || totalAmount <= 0) ? 'PAID' : 'PAYDUE';
+
   const insertStmt = db.prepare(`
     INSERT INTO bookings (
       order_number, ticket_id, booking_date, time_slot, quantity, 
       customer_name, customer_email, customer_phone, total_amount, 
       payment_status, fulfillment_status, simulator_name, simulator_slot, applied_coupon, order_prefix, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Unfulfilled', ?, ?, ?, 'PAYDUE', ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Unfulfilled', ?, ?, ?, ?, ?)
   `);
 
   const insertedIds: number[] = [];
@@ -2343,10 +2347,11 @@ export function addBatchBooking(
         customerEmail,
         customerPhone,
         item.itemTotal,
-        paymentStatus,
+        effectivePaymentStatus,
         item.simulatorName || null,
         item.simulatorSlot || null,
         cleanCoupon,
+        orderPrefix,
         createdAt
       );
       insertedIds.push(Number(info.lastInsertRowid));
@@ -2359,6 +2364,8 @@ export function addBatchBooking(
     orderNumber,
     primaryId: insertedIds[0] || orderNumber,
     insertedIds,
+    orderPrefix,
+    paymentStatus: effectivePaymentStatus,
     createdAt
   };
 }
@@ -2504,15 +2511,17 @@ export function addBooking(
 ) {
   const createdAt = new Date().toISOString();
   const orderNumber = explicitOrderNumber || getNextOrderNumber();
+  const effectivePaymentStatus = totalAmount <= 0 ? 'Paid' : 'Unpaid';
+  const orderPrefix = totalAmount <= 0 ? 'PAID' : 'PAYDUE';
   const info = db.prepare(`
     INSERT INTO bookings (
       order_number, ticket_id, booking_date, time_slot, quantity, 
       customer_name, customer_email, customer_phone, total_amount, 
       payment_status, fulfillment_status, simulator_name, simulator_slot, order_prefix, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Unpaid', 'Unfulfilled', ?, ?, 'PAYDUE', ?)
-  `).run(orderNumber, ticketId, date, timeSlot, quantity, customerName, customerEmail, customerPhone, totalAmount, simulatorName || null, simulatorSlot || null, createdAt);
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Unfulfilled', ?, ?, ?, ?)
+  `).run(orderNumber, ticketId, date, timeSlot, quantity, customerName, customerEmail, customerPhone, totalAmount, effectivePaymentStatus, simulatorName || null, simulatorSlot || null, orderPrefix, createdAt);
 
-  return { id: Number(info.lastInsertRowid), orderNumber, createdAt };
+  return { id: Number(info.lastInsertRowid), orderNumber, orderPrefix, paymentStatus: effectivePaymentStatus, createdAt };
 }
 
 export function updateTicketStatus(id: number, active: boolean) {

@@ -1669,10 +1669,6 @@ export function updateOrderGroupPaymentRef(orderNum: number, paymentRef: string)
   return db.prepare('UPDATE bookings SET payment_ref = ? WHERE order_number = ? OR (order_number IS NULL AND id = ?)').run(paymentRef, orderNum, orderNum);
 }
 
-export function updateOrderGroupPrefix(orderNum: number, prefix: 'PAID' | 'PAYDUE') {
-  return db.prepare('UPDATE bookings SET order_prefix = ? WHERE order_number = ? OR (order_number IS NULL AND id = ?)').run(prefix, orderNum, orderNum);
-}
-
 export function updateOrderGroupTags(orderNum: number, tags: string) {
   return db.prepare('UPDATE bookings SET tags = ? WHERE order_number = ? OR (order_number IS NULL AND id = ?)').run(tags, orderNum, orderNum);
 }

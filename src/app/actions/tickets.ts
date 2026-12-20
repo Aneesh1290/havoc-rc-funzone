@@ -40,6 +40,7 @@ import {
   updateBookingStatus,
   updateOrderGroupStatus,
   updateOrderGroupPaymentRef,
+  updateOrderGroupPrefix,
   updateBookingTags,
   updateBookingWristbandNumber,
   updateBookingCategoryWristbandNumber,
@@ -516,6 +517,22 @@ export async function updateBookingPaymentRefAction(id: number, paymentRef: stri
   const targetNum = (booking && booking.order_number) ? booking.order_number : id;
   updateOrderGroupPaymentRef(targetNum, paymentRef.trim());
   revalidatePath('/admin/bookings');
+  revalidatePath('/admin');
+  return { success: true };
+}
+
+export async function updateOrderPrefixAction(id: number, prefix: 'PAID' | 'PAYDUE') {
+  const session = await checkSessionAction();
+  if (!hasUserPermission(session, "bookings:payment") && !hasUserPermission(session, "bookings:status")) {
+    return { success: false, error: "Access denied: You do not have permission to change the order number prefix." };
+  }
+
+  const normalizedPrefix: 'PAID' | 'PAYDUE' = prefix === 'PAID' ? 'PAID' : 'PAYDUE';
+  const booking = getBookingById(id) as any;
+  const targetNum = (booking && booking.order_number) ? booking.order_number : id;
+  updateOrderGroupPrefix(targetNum, normalizedPrefix);
+  revalidatePath('/admin/bookings');
+  revalidatePath(`/admin/bookings/${id}`);
   revalidatePath('/admin');
   return { success: true };
 }

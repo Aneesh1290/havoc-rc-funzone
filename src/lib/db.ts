@@ -359,25 +359,6 @@ export function initDB() {
   try { db.exec('ALTER TABLE bookings ADD COLUMN refund_reason TEXT'); } catch (e) {}
   try { db.exec('ALTER TABLE bookings ADD COLUMN refunded_at TEXT'); } catch (e) {}
   try { db.exec("ALTER TABLE bookings ADD COLUMN order_prefix TEXT DEFAULT 'PAYDUE'"); } catch (e) {}
-  try {
-    // General backfill: zero-total (100% free coupon) orders created before the prefix fix
-    db.exec(`
-      UPDATE bookings
-      SET order_prefix = 'PAID',
-          payment_status = CASE
-            WHEN LOWER(COALESCE(payment_status, '')) = 'unpaid' THEN 'Paid'
-            ELSE payment_status
-          END
-      WHERE COALESCE(order_prefix, 'PAYDUE') = 'PAYDUE'
-        AND order_number IN (
-          SELECT order_number
-          FROM bookings
-          WHERE order_number IS NOT NULL
-          GROUP BY order_number
-          HAVING SUM(COALESCE(total_amount, 0)) <= 0
-        )
-    `);
-  } catch (e) {}
   try { db.exec('ALTER TABLE bookings ADD COLUMN reschedule_count INTEGER DEFAULT 0'); } catch (e) {}
   try { db.exec('ALTER TABLE bookings ADD COLUMN rescheduled_at TEXT'); } catch (e) {}
   try { db.exec('ALTER TABLE bookings ADD COLUMN reschedule_history TEXT'); } catch (e) {}
@@ -1686,6 +1667,10 @@ export function updateOrderGroupStatus(orderNum: number, paymentStatus?: string,
 
 export function updateOrderGroupPaymentRef(orderNum: number, paymentRef: string) {
   return db.prepare('UPDATE bookings SET payment_ref = ? WHERE order_number = ? OR (order_number IS NULL AND id = ?)').run(paymentRef, orderNum, orderNum);
+}
+
+export function updateOrderGroupPrefix(orderNum: number, prefix: 'PAID' | 'PAYDUE') {
+  return db.prepare('UPDATE bookings SET order_prefix = ? WHERE order_number = ? OR (order_number IS NULL AND id = ?)').run(prefix, orderNum, orderNum);
 }
 
 export function updateOrderGroupTags(orderNum: number, tags: string) {

@@ -7,6 +7,7 @@ import {
   fetchBookingsByOrderNumberAction,
   updateBookingStatusAction,
   updateBookingPaymentRefAction,
+  updateOrderPrefixAction,
   updateBookingTagsAction,
   updateBookingWristbandNumberAction,
   cancelBookingAction,
@@ -1027,6 +1028,18 @@ export default function OrderDetailPage() {
     }
   };
 
+  const handleChangeOrderPrefixToPaid = async () => {
+    setActionMenuOpen(false);
+    if (confirm(`Change order number ${orderCode} to #PAID_FZ_${effectiveOrderNumber}? This only affects this order.`)) {
+      const res = await updateOrderPrefixAction(booking.id, 'PAID');
+      if (res && !res.success && res.error) {
+        alert(res.error);
+      } else {
+        loadBooking();
+      }
+    }
+  };
+
   const handleOpenRefundModal = () => {
     if (!canIssueRefund) {
       alert("Refunds can only be issued for orders paid through the online payment gateway.");
@@ -1302,6 +1315,15 @@ export default function OrderDetailPage() {
                     >
                       <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
                       <span>Issue refund</span>
+                    </button>
+                  )}
+                  {String(booking.order_prefix || 'PAYDUE').toUpperCase() !== 'PAID' && (
+                    <button
+                      onClick={handleChangeOrderPrefixToPaid}
+                      className="w-full text-left px-4 py-2.5 text-emerald-300 hover:bg-emerald-500/10 font-bold flex items-center gap-2.5 transition-colors border-t border-gray-700/50"
+                    >
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Change order # to PAID</span>
                     </button>
                   )}
                   <button

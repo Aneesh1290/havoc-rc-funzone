@@ -1669,11 +1669,6 @@ export function updateOrderGroupPaymentRef(orderNum: number, paymentRef: string)
   return db.prepare('UPDATE bookings SET payment_ref = ? WHERE order_number = ? OR (order_number IS NULL AND id = ?)').run(paymentRef, orderNum, orderNum);
 }
 
-export function updateBookingItemQuantity(bookingItemId: number, quantity: number) {
-  const safeQty = Math.max(1, Math.floor(Number(quantity) || 1));
-  return db.prepare('UPDATE bookings SET quantity = ? WHERE id = ?').run(safeQty, bookingItemId);
-}
-
 export function updateOrderGroupTags(orderNum: number, tags: string) {
   return db.prepare('UPDATE bookings SET tags = ? WHERE order_number = ? OR (order_number IS NULL AND id = ?)').run(tags, orderNum, orderNum);
 }

@@ -7,7 +7,6 @@ import {
   fetchBookingsByOrderNumberAction,
   updateBookingStatusAction,
   updateBookingPaymentRefAction,
-  updateBookingItemQuantityAction,
   updateBookingTagsAction,
   updateBookingWristbandNumberAction,
   cancelBookingAction,
@@ -126,9 +125,6 @@ export default function OrderDetailPage() {
   const [isSubmittingAddon, setIsSubmittingAddon] = useState(false);
   const [addonError, setAddonError] = useState<string | null>(null);
   const [isDeletingItemId, setIsDeletingItemId] = useState<number | null>(null);
-  const [editingQtyItemId, setEditingQtyItemId] = useState<number | null>(null);
-  const [editingQtyValue, setEditingQtyValue] = useState<string>("1");
-  const [isSavingQty, setIsSavingQty] = useState(false);
 
   // Upgrade Package State
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
@@ -1028,22 +1024,6 @@ export default function OrderDetailPage() {
     if (confirm(`Are you sure you want to cancel order ${orderCode}? The fulfillment status will be set to Canceled. Payment status will remain unchanged, and any locked simulator slots will be released.`)) {
       await cancelBookingAction(booking.id);
       loadBooking();
-    }
-  };
-
-  const handleSaveItemQuantity = async (itemId: number) => {
-    const parsedQty = Math.max(1, Math.floor(Number(editingQtyValue) || 1));
-    setIsSavingQty(true);
-    try {
-      const res = await updateBookingItemQuantityAction(itemId, parsedQty);
-      if (res && !res.success && res.error) {
-        alert(res.error);
-      } else {
-        setEditingQtyItemId(null);
-        loadBooking();
-      }
-    } finally {
-      setIsSavingQty(false);
     }
   };
 
@@ -2085,59 +2065,7 @@ export default function OrderDetailPage() {
                                 ₹{itemUnitPrice.toFixed(2)}
                               </span>
                             </div>
-                            {editingQtyItemId === item.id ? (
-                              <span className="inline-flex items-center gap-1 bg-blue-50 border border-blue-300 rounded-lg px-1.5 py-0.5">
-                                <span className="text-gray-400 font-bold text-xs font-mono">×</span>
-                                <input
-                                  type="number"
-                                  min="1"
-                                  step="1"
-                                  value={editingQtyValue}
-                                  onChange={(e) => setEditingQtyValue(e.target.value)}
-                                  className="w-12 text-xs font-bold font-mono text-gray-900 bg-white border border-gray-300 rounded px-1 py-0.5 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                                  autoFocus
-                                  onKeyDown={(e) => {
-                                    if (e.key === "Enter") handleSaveItemQuantity(item.id);
-                                    if (e.key === "Escape") setEditingQtyItemId(null);
-                                  }}
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => handleSaveItemQuantity(item.id)}
-                                  disabled={isSavingQty}
-                                  className="text-white bg-emerald-600 hover:bg-emerald-700 p-0.5 rounded"
-                                  title="Save quantity"
-                                >
-                                  <Check className="w-3 h-3" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingQtyItemId(null)}
-                                  disabled={isSavingQty}
-                                  className="text-gray-500 hover:text-gray-700 p-0.5 rounded"
-                                  title="Cancel"
-                                >
-                                  <X className="w-3 h-3" />
-                                </button>
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 text-gray-400 font-bold text-xs sm:text-sm font-mono">
-                                <span>× {itemQty}</span>
-                                {canManageStatus && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setEditingQtyItemId(item.id);
-                                      setEditingQtyValue(String(itemQty));
-                                    }}
-                                    className="text-gray-400 hover:text-blue-600 p-0.5 rounded transition-colors"
-                                    title="Edit item quantity (keeps total amount unchanged)"
-                                  >
-                                    <Edit2 className="w-3 h-3" />
-                                  </button>
-                                )}
-                              </span>
-                            )}
+                            <span className="text-gray-400 font-bold text-xs sm:text-sm font-mono">× {itemQty}</span>
                             <div className="text-right">
                               <span className="font-heading font-black text-[#0d1b2a] text-base sm:text-lg font-mono">
                                 ₹{itemLineEffective.toFixed(2)}

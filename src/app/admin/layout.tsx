@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, CalendarDays, Ticket, Tag, Settings, LogOut, X, Sparkles, Clock, Users, Menu, Layers, PackagePlus, Link2, Sun, Moon } from "lucide-react";
+import { LayoutDashboard, CalendarDays, Ticket, Tag, Settings, LogOut, X, Sparkles, Clock, Users, Menu, Layers, PackagePlus, Link2, Sun, Moon, Plus } from "lucide-react";
 import { logoutAction } from "../login/actions";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -230,6 +230,22 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
 
           <div className="flex items-center gap-3">
+            {(() => {
+              const now = new Date();
+              const currentMonth = now.toLocaleString("en-US", { month: "long" }).toLowerCase();
+              const currentYear = now.getFullYear();
+              return (
+                <Link
+                  href={`/tickets/${currentMonth}-${currentYear}`}
+                  title="Open website booking page (Pay at Desk enabled for admin)"
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold bg-[#ff5a1f] hover:bg-orange-600 text-white shadow-sm shadow-orange-500/20 transition-all whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5 shrink-0" />
+                  <span>New Booking</span>
+                </Link>
+              );
+            })()}
+
             <button
               type="button"
               onClick={toggleTheme}

@@ -7,6 +7,7 @@ import { useState, useEffect } from "react";
 import { addBookingAction, createBatchOrderAction, validateCouponAction, useCouponAction, updateBookingTagsAction } from "@/app/actions/tickets";
 import { getPublicPaymentConfigAction, PublicPaymentConfig } from "@/app/actions/payment-settings";
 import { verifyCashWalkinSessionAction, completeCashWalkinSessionAction } from "@/app/actions/cash-walkin";
+import { checkSessionAction } from "@/app/login/actions";
 import { useRouter } from "next/navigation";
 import { COUNTRY_CODES, validatePhoneNumber, getExpectedPhoneDigits } from "@/lib/countries";
 import { formatOrderNumber } from "@/lib/order-utils";
@@ -106,13 +107,19 @@ export default function CheckoutPage() {
           }
         }
 
-        setPaymentConfig(cfg);
-        if (cfg.enableOnline && !cfg.enableDesk) {
+        const adminSession = await checkSessionAction().catch(() => null);
+        const isAdminLoggedIn = Boolean(adminSession);
+        const effectiveCfg: PublicPaymentConfig = isAdminLoggedIn
+          ? { ...cfg, enableDesk: true }
+          : cfg;
+
+        setPaymentConfig(effectiveCfg);
+        if (effectiveCfg.enableOnline && !effectiveCfg.enableDesk) {
           setPaymentMethod('online');
-        } else if (!cfg.enableOnline && cfg.enableDesk) {
+        } else if (!effectiveCfg.enableOnline && effectiveCfg.enableDesk) {
           setPaymentMethod('desk');
-        } else if (cfg.defaultMethod) {
-          setPaymentMethod(cfg.defaultMethod);
+        } else if (effectiveCfg.defaultMethod) {
+          setPaymentMethod(effectiveCfg.defaultMethod);
         }
       } catch (err) {
         console.error("Failed to fetch payment config:", err);

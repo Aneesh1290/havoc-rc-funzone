@@ -40,6 +40,7 @@ import {
   updateBookingStatus,
   updateOrderGroupStatus,
   updateOrderGroupPaymentRef,
+  updateBookingItemQuantity,
   updateBookingTags,
   updateBookingWristbandNumber,
   updateBookingCategoryWristbandNumber,
@@ -518,6 +519,19 @@ export async function updateBookingPaymentRefAction(id: number, paymentRef: stri
   revalidatePath('/admin/bookings');
   revalidatePath('/admin');
   return { success: true };
+}
+
+export async function updateBookingItemQuantityAction(bookingItemId: number, quantity: number) {
+  const session = await checkSessionAction();
+  if (!hasUserPermission(session, "bookings:status") && !hasUserPermission(session, "bookings:payment")) {
+    return { success: false, error: "Access denied: You do not have permission to edit booking quantity." };
+  }
+
+  const safeQty = Math.max(1, Math.floor(Number(quantity) || 1));
+  updateBookingItemQuantity(bookingItemId, safeQty);
+  revalidatePath('/admin/bookings');
+  revalidatePath('/admin');
+  return { success: true, quantity: safeQty };
 }
 
 export async function updateBookingTagsAction(id: number, tags: string) {

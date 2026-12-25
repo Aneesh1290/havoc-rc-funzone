@@ -1001,7 +1001,11 @@ export default function OrderDetailPage() {
         refToSave = enteredRef.trim();
       }
     }
-    await updateBookingStatusAction(booking.id, status, undefined, refToSave);
+    const res = await updateBookingStatusAction(booking.id, status, undefined, refToSave);
+    if (res && !res.success && res.error) {
+      alert(res.error);
+      return;
+    }
     loadBooking();
   };
 

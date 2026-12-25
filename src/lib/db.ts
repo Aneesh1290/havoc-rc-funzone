@@ -1656,9 +1656,16 @@ export function updateOrderGroupStatus(orderNum: number, paymentStatus?: string,
   if (paymentRef !== undefined) {
     db.prepare('UPDATE bookings SET payment_ref = ? WHERE order_number = ? OR (order_number IS NULL AND id = ?)').run(paymentRef, orderNum, orderNum);
   }
+  const isMarkingPaid = paymentStatus && paymentStatus.toLowerCase() === 'paid';
   if (paymentStatus && fulfillmentStatus) {
+    if (isMarkingPaid) {
+      return db.prepare("UPDATE bookings SET payment_status = ?, deposit_amount = total_amount, fulfillment_status = ? WHERE (order_number = ? OR (order_number IS NULL AND id = ?)) AND LOWER(COALESCE(payment_status, '')) != 'refunded'").run(paymentStatus, fulfillmentStatus, orderNum, orderNum);
+    }
     return db.prepare('UPDATE bookings SET payment_status = ?, fulfillment_status = ? WHERE order_number = ? OR (order_number IS NULL AND id = ?)').run(paymentStatus, fulfillmentStatus, orderNum, orderNum);
   } else if (paymentStatus) {
+    if (isMarkingPaid) {
+      return db.prepare("UPDATE bookings SET payment_status = ?, deposit_amount = total_amount WHERE (order_number = ? OR (order_number IS NULL AND id = ?)) AND LOWER(COALESCE(payment_status, '')) != 'refunded'").run(paymentStatus, orderNum, orderNum);
+    }
     return db.prepare('UPDATE bookings SET payment_status = ? WHERE order_number = ? OR (order_number IS NULL AND id = ?)').run(paymentStatus, orderNum, orderNum);
   } else if (fulfillmentStatus) {
     return db.prepare('UPDATE bookings SET fulfillment_status = ? WHERE order_number = ? OR (order_number IS NULL AND id = ?)').run(fulfillmentStatus, orderNum, orderNum);

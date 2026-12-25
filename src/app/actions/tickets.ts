@@ -477,17 +477,33 @@ export async function updateBookingStatusAction(id: number, paymentStatus?: stri
   const booking = getBookingById(id) as any;
   const targetNum = (booking && booking.order_number) ? booking.order_number : id;
 
-  // Guard: Once an order is Paid or Refunded, its payment status is permanently locked
+  // Guard: Preserve Paid / Refunded payment history while still allowing Partially Paid / Unpaid balances to be marked Paid
   if (paymentStatus) {
+    const requestedStatus = paymentStatus.toLowerCase();
     const groupRows = getBookingsByOrderNumber(targetNum) as any[];
-    const hasLockedPayment = groupRows.some((b) => {
+    const hasRefunded = groupRows.some((b) => (b.payment_status || "").toLowerCase() === "refunded");
+    const hasPaid = groupRows.some((b) => (b.payment_status || "").toLowerCase() === "paid");
+    const hasOutstanding = groupRows.some((b) => {
       const st = (b.payment_status || "").toLowerCase();
-      return st === "paid" || st === "refunded";
+      return st !== "paid" && st !== "refunded";
     });
-    if (hasLockedPayment) {
+
+    if (hasRefunded) {
       return {
         success: false,
-        error: "Payment status cannot be changed once an order is Paid or Refunded. Payment history is preserved."
+        error: "Payment status cannot be changed once an order is Refunded. Payment history is preserved."
+      };
+    }
+    if (requestedStatus !== "paid" && hasPaid) {
+      return {
+        success: false,
+        error: "Payment status cannot be changed back from Paid. Payment history is preserved."
+      };
+    }
+    if (requestedStatus === "paid" && hasPaid && !hasOutstanding) {
+      return {
+        success: false,
+        error: "This order is already fully Paid."
       };
     }
   }

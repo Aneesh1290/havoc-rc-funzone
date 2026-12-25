@@ -443,6 +443,139 @@ export async function createBatchOrderAction(
   };
 }
 
+export async function createAdminBookingAction(params: {
+  items: BatchBookingItem[];
+  customerName: string;
+  customerEmail?: string;
+  customerPhone: string;
+  totalAmount: number;
+  appliedCoupon?: string | null;
+  paymentOption: 'pay_at_desk' | 'paid';
+  paymentRef?: string;
+  sendNotifications?: boolean;
+}) {
+  const session = await checkSessionAction();
+  if (
+    !session ||
+    (!hasUserPermission(session, "bookings:checkin") &&
+      !hasUserPermission(session, "bookings:status") &&
+      !hasUserPermission(session, "bookings:payment"))
+  ) {
+    return { success: false, error: "Access denied: Admin or desk staff permission required." };
+  }
+
+  try {
+    const cleanName = (params.customerName || "").trim();
+    const cleanPhone = (params.customerPhone || "").trim();
+    const cleanEmail = (params.customerEmail || "").trim();
+
+    if (!cleanName) return { success: false, error: "Customer name is required." };
+    if (!cleanPhone || cleanPhone.replace(/\D/g, "").length < 7) {
+      return { success: false, error: "Please enter a valid customer phone number." };
+    }
+    if (!params.items || params.items.length === 0) {
+      return { success: false, error: "Please add at least one pass or item." };
+    }
+
+    const totalAmount = Math.max(0, Number(params.totalAmount) || 0);
+    const initialPaymentStatus =
+      totalAmount <= 0 || params.paymentOption === "paid" ? "Paid" : "Unpaid";
+
+    const result = addBatchBooking(
+      params.items,
+      cleanName,
+      cleanEmail,
+      cleanPhone,
+      params.appliedCoupon || null,
+      initialPaymentStatus
+    );
+
+    if (!result) {
+      return { success: false, error: "Failed to create booking." };
+    }
+
+    const orderId = formatOrderNumber(result.orderNumber, result.orderPrefix, result.paymentStatus);
+
+    // If paid immediately, persist payment_ref (if any) and deposit_amount = total_amount
+    if (result.paymentStatus === "Paid") {
+      const refVal = (params.paymentRef || "").trim();
+      updateOrderGroupStatus(
+        result.orderNumber,
+        "Paid",
+        undefined,
+        refVal || undefined
+      );
+    }
+
+    // Record coupon usage if applied
+    if (params.appliedCoupon) {
+      try {
+        await useCouponAction(params.appliedCoupon, {
+          customerName: cleanName,
+          orderCode: orderId,
+          bookingId: result.primaryId,
+        });
+      } catch (couponErr) {
+        console.error("Failed to increment coupon usage for admin booking:", couponErr);
+      }
+    }
+
+    // Send confirmation notifications if enabled
+    if (params.sendNotifications !== false) {
+      const allTickets = getTickets();
+      const orderItems = params.items.map((item) => {
+        const tObj = allTickets.find((t) => t.id === item.ticketId);
+        return {
+          ticketName: tObj?.name || "RC Fun Zone Pass",
+          quantity: item.quantity,
+          date: item.date,
+          timeSlot: item.timeSlot,
+          itemTotal: item.itemTotal,
+          simulatorName: item.simulatorName,
+          simulatorSlot: item.simulatorSlot,
+        };
+      });
+
+      if (cleanEmail) {
+        sendBookingConfirmationEmail({
+          orderId,
+          customerName: cleanName,
+          customerEmail: cleanEmail,
+          customerPhone: cleanPhone,
+          totalAmount,
+          paymentStatus: result.paymentStatus,
+          items: orderItems,
+        }).catch((err) => console.error("Async admin booking email error:", err));
+      }
+
+      if (cleanPhone) {
+        sendBookingConfirmationWhatsApp({
+          orderId,
+          customerName: cleanName,
+          customerPhone: cleanPhone,
+          totalAmount,
+          paymentStatus: result.paymentStatus,
+          items: orderItems,
+        }).catch((err) => console.error("Async admin booking WhatsApp error:", err));
+      }
+    }
+
+    revalidatePath('/tickets');
+    revalidatePath('/admin/bookings');
+    revalidatePath('/admin');
+
+    return {
+      success: true,
+      orderNumber: result.orderNumber,
+      primaryId: result.primaryId,
+      orderCode: orderId,
+      paymentStatus: result.paymentStatus,
+    };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Failed to create booking." };
+  }
+}
+
 export async function fetchAllBookingsAction() {
   return getAllBookings();
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
-import { Filter, Search, ChevronDown, CheckSquare, Square, Download, Trash2, AlertTriangle, Loader2, FileSpreadsheet, ShieldCheck, TrendingUp, Building2, BellRing, Banknote, RotateCcw, Link as LinkIcon } from "lucide-react";
+import { Filter, Search, ChevronDown, CheckSquare, Square, Download, Trash2, AlertTriangle, Loader2, FileSpreadsheet, ShieldCheck, TrendingUp, Building2, BellRing, Banknote, RotateCcw, Link as LinkIcon, Plus } from "lucide-react";
 import { fetchAllBookingsAction, deleteBookingsAction, fetchTimeSlotsAction, fetchTicketsAction, fetchCouponsAction, checkAndMarkNoShowBookingsAction } from "@/app/actions/tickets";
 import { formatOrderNumber, formatDateTime } from "@/lib/order-utils";
 import { getSlotWristbandColor, getWristbandBadgeStyle } from "@/lib/slotColors";
@@ -11,6 +11,7 @@ import DeskCheckInModal from "@/components/admin/DeskCheckInModal";
 import OrganisationBookingModal from "@/components/admin/OrganisationBookingModal";
 import AdvanceNotificationsModal from "@/components/admin/AdvanceNotificationsModal";
 import CashWalkInModal from "@/components/admin/CashWalkInModal";
+import AdminNewBookingModal from "@/components/admin/AdminNewBookingModal";
 import CustomPaymentLinkModal from "@/components/admin/CustomPaymentLinkModal";
 import type { TimeSlotRow, TicketRow } from "@/lib/db";
 import Link from "next/link";
@@ -60,6 +61,7 @@ export default function BookingsPage() {
   const [isExporting, setIsExporting] = useState(false);
   const [isDeskCheckInOpen, setIsDeskCheckInOpen] = useState(false);
   const [isCashWalkInOpen, setIsCashWalkInOpen] = useState(false);
+  const [isNewBookingOpen, setIsNewBookingOpen] = useState(false);
   const [isOrgBookingOpen, setIsOrgBookingOpen] = useState(false);
   const [isAdvanceModalOpen, setIsAdvanceModalOpen] = useState(false);
   const [isCustomPaymentLinkOpen, setIsCustomPaymentLinkOpen] = useState(false);
@@ -606,6 +608,19 @@ export default function BookingsPage() {
             </button>
           )}
 
+          {/* 1a. Admin Direct Booking Button (with Pay at Desk option) */}
+          {canDeskCheckIn && (
+            <button
+              type="button"
+              onClick={() => setIsNewBookingOpen(true)}
+              className="w-full lg:w-auto flex items-center justify-center gap-2 lg:gap-1.5 px-4 lg:px-2.5 xl:px-3 py-3 lg:py-1.5 rounded-full text-sm lg:text-[11px] xl:text-xs font-bold transition-all bg-[#ff5a1f] hover:bg-orange-600 text-white shadow-sm shadow-orange-500/20 whitespace-nowrap shrink-0 active:scale-[0.98]"
+              title="Create a booking directly as admin with Pay at Desk or Paid option"
+            >
+              <Plus className="w-4 h-4 lg:w-3.5 lg:h-3.5 shrink-0" />
+              <span>New Booking</span>
+            </button>
+          )}
+
           {/* 1b. Cash Walk-In Booking Button - amber/orange pill */}
           {canDeskCheckIn && (
             <button
@@ -742,6 +757,15 @@ export default function BookingsPage() {
         isOpen={isDeskCheckInOpen}
         onClose={() => setIsDeskCheckInOpen(false)}
         onSuccess={() => loadBookings()}
+      />
+
+      {/* Admin Direct Booking Modal (Pay at Desk / Paid) */}
+      <AdminNewBookingModal
+        isOpen={isNewBookingOpen}
+        onClose={() => setIsNewBookingOpen(false)}
+        onSuccess={() => loadBookings()}
+        tickets={tickets}
+        timeSlots={timeSlots}
       />
 
       {/* Manual Cash Walk-In Booking Modal */}

@@ -33,6 +33,7 @@ export default function CashWalkInModal({
   const [selectedCountry, setSelectedCountry] = useState<CountryCode>(COUNTRY_CODES[0]);
   const [phone, setPhone] = useState("");
   const [customerName, setCustomerName] = useState("");
+  const [remark, setRemark] = useState("");
 
   // Submission state
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -72,6 +73,7 @@ export default function CashWalkInModal({
         phone: cleanPhone,
         countryCode: selectedCountry.dialCode,
         customerName: customerName.trim(),
+        remark: remark.trim(),
       });
 
       if (!res.success || !res.checkoutUrl) {
@@ -106,6 +108,7 @@ export default function CashWalkInModal({
     setResult(null);
     setPhone("");
     setCustomerName("");
+    setRemark("");
     setErrorMsg(null);
   };
 
@@ -212,6 +215,20 @@ export default function CashWalkInModal({
                   className="w-full bg-gray-50/70 border border-gray-300 rounded-2xl pl-10 pr-4 py-2.5 text-xs font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:bg-white transition-all"
                 />
               </div>
+            </div>
+
+            {/* Remark / Special Note (Optional) */}
+            <div>
+              <label className="text-xs font-bold uppercase tracking-wider text-gray-700 block mb-1.5">
+                Remark / Note <span className="text-gray-400 font-normal lowercase">(optional — flashes at check-in)</span>
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. VIP guest, birthday cake, collect balance at desk..."
+                value={remark}
+                onChange={(e) => setRemark(e.target.value)}
+                className="w-full bg-gray-50/70 border border-gray-300 rounded-2xl px-4 py-2.5 text-xs font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:bg-white transition-all"
+              />
             </div>
 
             {/* Submit Button */}

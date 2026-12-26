@@ -373,6 +373,7 @@ export function initDB() {
     db.exec("UPDATE bookings SET tags = REPLACE(tags, '[District]', '[District Zomato]') WHERE tags LIKE '%[District]%'");
     db.exec("UPDATE bookings SET payment_ref = REPLACE(payment_ref, 'DISTRICT: ', 'DISTRICT ZOMATO: ') WHERE payment_ref LIKE 'DISTRICT: %'");
   } catch (e) {}
+  try { db.exec('ALTER TABLE cash_walkin_sessions ADD COLUMN remark TEXT'); } catch (e) {}
   try { db.exec('ALTER TABLE bookings ADD COLUMN advance_notified_at TEXT'); } catch (e) {}
   try { db.exec('ALTER TABLE bookings ADD COLUMN admin_upcoming_notified_at TEXT'); } catch (e) {}
   try { db.exec('ALTER TABLE bookings ADD COLUMN refund_amount REAL'); } catch (e) {}
@@ -2178,6 +2179,7 @@ export interface CashWalkinSessionRow {
   expires_at: string;
   completed_at?: string | null;
   order_number?: number | null;
+  remark?: string | null;
 }
 
 export function createCashWalkinSession(data: {
@@ -2186,20 +2188,22 @@ export function createCashWalkinSession(data: {
   customer_phone: string;
   country_code?: string;
   items_json?: string | null;
+  remark?: string | null;
   expires_in_hours?: number;
 }) {
   const hours = data.expires_in_hours || 2;
   const stmt = db.prepare(`
     INSERT INTO cash_walkin_sessions (
-      token, customer_name, customer_phone, country_code, items_json, status, created_at, expires_at
-    ) VALUES (?, ?, ?, ?, ?, 'pending', datetime('now'), datetime('now', '+${hours} hours'))
+      token, customer_name, customer_phone, country_code, items_json, remark, status, created_at, expires_at
+    ) VALUES (?, ?, ?, ?, ?, ?, 'pending', datetime('now'), datetime('now', '+${hours} hours'))
   `);
   return stmt.run(
     data.token,
     data.customer_name || null,
     data.customer_phone,
     data.country_code || '+91',
-    data.items_json || null
+    data.items_json || null,
+    data.remark || null
   );
 }
 

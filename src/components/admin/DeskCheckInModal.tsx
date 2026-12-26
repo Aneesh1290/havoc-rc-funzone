@@ -58,6 +58,7 @@ interface SessionBooking {
   payment_status: string;
   fulfillment_status: string;
   payment_ref?: string | null;
+  tags?: string | null;
   simulator_name?: string | null;
   simulator_slot?: string | null;
   slot_color?: string | null;
@@ -1327,6 +1328,18 @@ export default function DeskCheckInModal({
                                       );
                                     })()}
 
+                                    {(() => {
+                                      const tagsJoined = orderSessions.map((s) => s.tags || "").join(" ");
+                                      const remarkMatch = tagsJoined.match(/\[Remark:\s*([^\]]+)\]/i);
+                                      if (!remarkMatch) return null;
+                                      return (
+                                        <span className="font-extrabold text-xs text-red-950 bg-amber-200 border-2 border-red-500 px-2.5 py-0.5 rounded-lg inline-flex items-center gap-1.5 shadow-sm animate-pulse">
+                                          <span>⚠️ REMARK:</span>
+                                          <span>{remarkMatch[1].trim()}</span>
+                                        </span>
+                                      );
+                                    })()}
+
                                     {/* Slots in this order */}
                                     {timeSlotsInOrder.map((slotTime) => {
                                       const matchingSession = orderSessions.find((s) => s.time_slot === slotTime);
@@ -1801,6 +1814,18 @@ export default function DeskCheckInModal({
                                 <span className="font-mono font-black text-xs sm:text-sm text-purple-950 bg-purple-200 border-2 border-purple-500 px-2.5 py-0.5 rounded-lg inline-flex items-center gap-1.5 shadow-sm animate-pulse">
                                   <span>DISTRICT ZOMATO CODE:</span>
                                   <span className="tracking-wider">{districtMatch[1].toUpperCase()}</span>
+                                </span>
+                              );
+                            })()}
+
+                            {(() => {
+                              const tagsJoined = orderSessions.map((s) => s.tags || "").join(" ");
+                              const remarkMatch = tagsJoined.match(/\[Remark:\s*([^\]]+)\]/i);
+                              if (!remarkMatch) return null;
+                              return (
+                                <span className="font-extrabold text-xs text-red-950 bg-amber-200 border-2 border-red-500 px-2.5 py-0.5 rounded-lg inline-flex items-center gap-1.5 shadow-sm animate-pulse">
+                                  <span>⚠️ REMARK:</span>
+                                  <span>{remarkMatch[1].trim()}</span>
                                 </span>
                               );
                             })()}

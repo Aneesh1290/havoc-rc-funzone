@@ -15,6 +15,7 @@ export interface CreateCashWalkinParams {
   phone: string;
   countryCode?: string;
   customerName?: string;
+  remark?: string;
   items?: Array<{
     ticketId: number;
     ticketName: string;
@@ -59,6 +60,7 @@ export async function createCashWalkinSessionAction(params: CreateCashWalkinPara
       customer_phone: rawPhone,
       country_code: countryCode,
       items_json: itemsJson,
+      remark: (params.remark || "").trim() || null,
       expires_in_hours: 2,
     });
 
@@ -151,6 +153,7 @@ export async function verifyCashWalkinSessionAction(token: string) {
         phone: session.customer_phone,
         countryCode: session.country_code || "+91",
         customerName: session.customer_name || "",
+        remark: session.remark || "",
         items,
         status: session.status,
       },

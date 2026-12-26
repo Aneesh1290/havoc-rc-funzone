@@ -110,6 +110,7 @@ export async function POST(req: NextRequest) {
         payment_status: b.payment_status || "Unpaid",
         fulfillment_status: b.fulfillment_status || "Unfulfilled",
         payment_ref: b.payment_ref || null,
+        tags: b.tags || null,
         simulator_name: b.simulator_name || null,
         simulator_slot: b.simulator_slot || null,
         slot_color: b.slot_color || null,

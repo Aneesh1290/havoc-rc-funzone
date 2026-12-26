@@ -29,6 +29,8 @@ export default function CheckoutPage() {
   const [cashSessionToken, setCashSessionToken] = useState<string | null>(null);
 
   const [paymentMethod, setPaymentMethod] = useState<'online' | 'desk'>('online');
+  const [adminRemark, setAdminRemark] = useState("");
+  const [isAdminLoggedInState, setIsAdminLoggedInState] = useState(false);
   const [paymentConfig, setPaymentConfig] = useState<PublicPaymentConfig>({
     enableOnline: true,
     enableDesk: true,
@@ -71,12 +73,15 @@ export default function CheckoutPage() {
                 defaultMethod: 'desk',
               });
 
-              if (cashRes.session.phone) {
+              if (cashRes.session.customerName || cashRes.session.phone) {
                 setFormData((prev) => ({
                   ...prev,
-                  phone: cashRes.session!.phone,
+                  phone: cashRes.session!.phone || prev.phone,
                   fullName: cashRes.session!.customerName || prev.fullName,
                 }));
+              }
+              if ((cashRes.session as any).remark) {
+                setAdminRemark((cashRes.session as any).remark);
               }
 
               if (cashRes.session.countryCode) {
@@ -109,6 +114,7 @@ export default function CheckoutPage() {
 
         const adminSession = await checkSessionAction().catch(() => null);
         const isAdminLoggedIn = Boolean(adminSession);
+        setIsAdminLoggedInState(isAdminLoggedIn);
         const effectiveCfg: PublicPaymentConfig = isAdminLoggedIn
           ? { ...cfg, enableDesk: true }
           : cfg;
@@ -287,13 +293,29 @@ export default function CheckoutPage() {
         generatedOrderCodes.push(batchRes.orderCode);
       }
 
-      // If Cash Walk-In Session, tag the order and mark session completed
-      if (isCashWalkIn && cashSessionToken && batchRes?.primaryId) {
-        try {
-          await updateBookingTagsAction(batchRes.primaryId, "[Cash Walk-In]");
-          await completeCashWalkinSessionAction(cashSessionToken, batchRes.orderNumber);
-        } catch (e) {
-          console.error("Failed to tag cash walk-in booking:", e);
+      // Tag order with Cash Walk-In and/or Staff Remark so it flashes at Desk Check-In
+      if (batchRes?.primaryId) {
+        const tagParts: string[] = [];
+        if (isCashWalkIn && cashSessionToken) {
+          tagParts.push("[Pay At Desk]");
+        }
+        const cleanRemark = adminRemark.trim();
+        if (cleanRemark) {
+          tagParts.push(`[Remark: ${cleanRemark}]`);
+        }
+        if (tagParts.length > 0) {
+          try {
+            await updateBookingTagsAction(batchRes.primaryId, tagParts.join(" "));
+          } catch (e) {
+            console.error("Failed to save booking tags/remark:", e);
+          }
+        }
+        if (isCashWalkIn && cashSessionToken) {
+          try {
+            await completeCashWalkinSessionAction(cashSessionToken, batchRes.orderNumber);
+          } catch (e) {
+            console.error("Failed to complete cash walk-in session:", e);
+          }
         }
       }
       
@@ -588,6 +610,22 @@ export default function CheckoutPage() {
                   </div>
                 </div>
               </section>
+
+            {/* Admin Remark Field (visible only to logged-in admin/staff) */}
+            {isAdminLoggedInState && (
+              <section className="p-4 sm:p-5 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-2">
+                <label className="block text-xs font-black uppercase tracking-wider text-amber-900">
+                  Staff Remark / Note <span className="font-normal lowercase text-amber-700">(optional — flashes during desk check-in)</span>
+                </label>
+                <input
+                  type="text"
+                  value={adminRemark}
+                  onChange={(e) => setAdminRemark(e.target.value)}
+                  placeholder="e.g. Approved discount, VIP guest, collect extra at desk..."
+                  className="w-full px-3.5 py-2.5 text-sm font-medium bg-white border border-amber-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 text-gray-900"
+                />
+              </section>
+            )}
 
             {/* Payment Section */}
             <section>

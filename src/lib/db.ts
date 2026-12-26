@@ -368,6 +368,9 @@ export function initDB() {
       CREATE INDEX IF NOT EXISTS idx_district_sync_msgid ON district_email_sync_log(message_id);
     `);
   } catch (e) {}
+  try {
+    db.exec("UPDATE bookings SET applied_coupon = NULL WHERE UPPER(COALESCE(applied_coupon, '')) = 'DISTRICT'");
+  } catch (e) {}
   try { db.exec('ALTER TABLE bookings ADD COLUMN advance_notified_at TEXT'); } catch (e) {}
   try { db.exec('ALTER TABLE bookings ADD COLUMN admin_upcoming_notified_at TEXT'); } catch (e) {}
   try { db.exec('ALTER TABLE bookings ADD COLUMN refund_amount REAL'); } catch (e) {}

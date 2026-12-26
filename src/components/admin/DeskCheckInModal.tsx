@@ -1305,11 +1305,27 @@ export default function DeskCheckInModal({
                                       </span>
                                     </label>
 
-                                    {orderSessions.some(s => s.applied_coupon) && (
-                                      <span className="font-mono font-extrabold text-xs text-amber-950 bg-amber-200/90 border border-amber-400 px-2.5 py-0.5 rounded-md inline-flex items-center gap-1 shadow-2xs">
-                                        ⭐ VIP BAND COUPON: {orderSessions.find(s => s.applied_coupon)?.applied_coupon}
-                                      </span>
-                                    )}
+                                    {(() => {
+                                      const couponCode = orderSessions.find(s => s.applied_coupon)?.applied_coupon || "";
+                                      if (!couponCode || couponCode.toUpperCase() === "DISTRICT") return null;
+                                      return (
+                                        <span className="font-mono font-extrabold text-xs text-amber-950 bg-amber-200/90 border border-amber-400 px-2.5 py-0.5 rounded-md inline-flex items-center gap-1 shadow-2xs">
+                                          ⭐ VIP BAND COUPON: {couponCode}
+                                        </span>
+                                      );
+                                    })()}
+
+                                    {(() => {
+                                      const districtRef = orderSessions.find((s) => (s.payment_ref || "").toUpperCase().includes("DISTRICT:"))?.payment_ref || "";
+                                      const districtMatch = districtRef.match(/DISTRICT:\s*([A-Z0-9_-]+)/i);
+                                      if (!districtMatch) return null;
+                                      return (
+                                        <span className="font-mono font-black text-xs sm:text-sm text-purple-950 bg-purple-200 border-2 border-purple-500 px-2.5 py-0.5 rounded-lg inline-flex items-center gap-1.5 shadow-sm animate-pulse">
+                                          <span>DISTRICT CODE:</span>
+                                          <span className="tracking-wider">{districtMatch[1].toUpperCase()}</span>
+                                        </span>
+                                      );
+                                    })()}
 
                                     {/* Slots in this order */}
                                     {timeSlotsInOrder.map((slotTime) => {
@@ -1776,6 +1792,18 @@ export default function DeskCheckInModal({
                             <span className="font-mono font-black text-sm text-gray-900 bg-amber-100/90 text-amber-950 px-2.5 py-0.5 rounded-lg border border-amber-300">
                               Order #FZ_{orderNum}
                             </span>
+
+                            {(() => {
+                              const districtRef = orderSessions.find((s) => (s.payment_ref || "").toUpperCase().includes("DISTRICT:"))?.payment_ref || "";
+                              const districtMatch = districtRef.match(/DISTRICT:\s*([A-Z0-9_-]+)/i);
+                              if (!districtMatch) return null;
+                              return (
+                                <span className="font-mono font-black text-xs sm:text-sm text-purple-950 bg-purple-200 border-2 border-purple-500 px-2.5 py-0.5 rounded-lg inline-flex items-center gap-1.5 shadow-sm animate-pulse">
+                                  <span>DISTRICT CODE:</span>
+                                  <span className="tracking-wider">{districtMatch[1].toUpperCase()}</span>
+                                </span>
+                              );
+                            })()}
 
                             {/* Slots in this order */}
                             {timeSlotsInOrder.map((slotTime) => {

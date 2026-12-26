@@ -3,8 +3,9 @@
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, CalendarDays, Ticket, Tag, Settings, LogOut, X, Sparkles, Clock, Users, Menu, Layers, PackagePlus, Link2, Sun, Moon, Plus } from "lucide-react";
+import { LayoutDashboard, CalendarDays, Ticket, Tag, Settings, LogOut, X, Sparkles, Clock, Users, Menu, Layers, PackagePlus, Link2, Sun, Moon, Plus, RotateCcw, Loader2 } from "lucide-react";
 import { logoutAction } from "../login/actions";
+import { syncDistrictEmailsAction } from "../actions/tickets";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const [adminName, setAdminName] = useState("Admin User");
@@ -17,6 +18,44 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [tempImage, setTempImage] = useState<string | null>(profileImage);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(false);
+  const [isSyncingDistrict, setIsSyncingDistrict] = useState(false);
+
+  const handleSyncDistrict = async () => {
+    setIsSyncingDistrict(true);
+    try {
+      const res = await syncDistrictEmailsAction(14);
+      if (!res.configured) {
+        alert(res.error || "District email sync is not configured yet.");
+      } else if (!res.success) {
+        alert(`District sync failed: ${res.error || "Unknown error"}`);
+      } else {
+        const lines = [
+          `District Email Sync Complete`,
+          `• Emails scanned: ${res.scanned}`,
+          `• New bookings imported: ${res.imported}`,
+          `• Already synced (skipped): ${res.skippedDuplicate}`,
+          `• Failed to parse: ${res.failed}`,
+        ];
+        if (res.importedOrders && res.importedOrders.length > 0) {
+          lines.push("", "Imported:");
+          res.importedOrders.forEach((o: any) =>
+            lines.push(`- ${o.orderCode} (${o.customerName}, ₹${o.totalAmount}) [District: ${o.bookingCode}]`)
+          );
+        }
+        if (res.errors && res.errors.length > 0) {
+          lines.push("", "Errors:", ...res.errors.slice(0, 3));
+        }
+        alert(lines.join("\n"));
+        if (res.imported > 0) {
+          window.location.reload();
+        }
+      }
+    } catch (err: any) {
+      alert(`District sync error: ${err?.message || "Unknown error"}`);
+    } finally {
+      setIsSyncingDistrict(false);
+    }
+  };
 
   useEffect(() => {
     try {
@@ -230,6 +269,21 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
 
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={handleSyncDistrict}
+              disabled={isSyncingDistrict}
+              title="Check bookings@havochobby.com for new District booking emails"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-bold bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 shadow-2xs transition-all whitespace-nowrap disabled:opacity-60 cursor-pointer"
+            >
+              {isSyncingDistrict ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              ) : (
+                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>{isSyncingDistrict ? "Syncing..." : "Sync District"}</span>
+            </button>
+
             {(() => {
               const now = new Date();
               const currentMonth = now.toLocaleString("en-US", { month: "long" }).toLowerCase();

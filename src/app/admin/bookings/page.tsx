@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useMemo } from "react";
 import { Filter, Search, ChevronDown, CheckSquare, Square, Download, Trash2, AlertTriangle, Loader2, FileSpreadsheet, ShieldCheck, TrendingUp, Building2, BellRing, Banknote, RotateCcw, Link as LinkIcon } from "lucide-react";
-import { fetchAllBookingsAction, deleteBookingsAction, fetchTimeSlotsAction, fetchTicketsAction, fetchCouponsAction, checkAndMarkNoShowBookingsAction, syncDistrictEmailsAction } from "@/app/actions/tickets";
+import { fetchAllBookingsAction, deleteBookingsAction, fetchTimeSlotsAction, fetchTicketsAction, fetchCouponsAction, checkAndMarkNoShowBookingsAction } from "@/app/actions/tickets";
 import { formatOrderNumber, formatDateTime } from "@/lib/order-utils";
 import { getSlotWristbandColor, getWristbandBadgeStyle } from "@/lib/slotColors";
 import { generateBookingsExcelReport } from "@/lib/exportBookingsReport";
@@ -63,44 +63,6 @@ export default function BookingsPage() {
   const [isOrgBookingOpen, setIsOrgBookingOpen] = useState(false);
   const [isAdvanceModalOpen, setIsAdvanceModalOpen] = useState(false);
   const [isCustomPaymentLinkOpen, setIsCustomPaymentLinkOpen] = useState(false);
-  const [isSyncingDistrict, setIsSyncingDistrict] = useState(false);
-
-  const handleSyncDistrictEmails = async () => {
-    setIsSyncingDistrict(true);
-    try {
-      const res = await syncDistrictEmailsAction(14);
-      if (!res.configured) {
-        alert(res.error || "District email sync is not configured yet.");
-      } else if (!res.success) {
-        alert(`District sync failed: ${res.error || "Unknown error"}`);
-      } else {
-        const lines = [
-          `District Email Sync Complete`,
-          `• Emails scanned: ${res.scanned}`,
-          `• New bookings imported: ${res.imported}`,
-          `• Already synced (skipped): ${res.skippedDuplicate}`,
-          `• Failed to parse: ${res.failed}`,
-        ];
-        if (res.importedOrders && res.importedOrders.length > 0) {
-          lines.push("", "Imported:");
-          res.importedOrders.forEach((o: any) =>
-            lines.push(`- ${o.orderCode} (${o.customerName}, ₹${o.totalAmount}) [District: ${o.bookingCode}]`)
-          );
-        }
-        if (res.errors && res.errors.length > 0) {
-          lines.push("", "Errors:", ...res.errors.slice(0, 3));
-        }
-        alert(lines.join("\n"));
-        if (res.imported > 0) {
-          loadBookings();
-        }
-      }
-    } catch (err: any) {
-      alert(`District sync error: ${err?.message || "Unknown error"}`);
-    } finally {
-      setIsSyncingDistrict(false);
-    }
-  };
   const [sessionUser, setSessionUser] = useState<any>(null);
   const router = useRouter();
 
@@ -598,22 +560,6 @@ export default function BookingsPage() {
           <span className="text-sm sm:text-base font-bold text-gray-400">
             {totalOrders}
           </span>
-          {canDeskCheckIn && (
-            <button
-              type="button"
-              onClick={handleSyncDistrictEmails}
-              disabled={isSyncingDistrict}
-              title="Check bookings@havochobby.com for new District booking confirmation emails"
-              className="ml-1 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 transition-colors disabled:opacity-60 whitespace-nowrap"
-            >
-              {isSyncingDistrict ? (
-                <Loader2 className="w-3 h-3 animate-spin" />
-              ) : (
-                <RotateCcw className="w-3 h-3" />
-              )}
-              <span>{isSyncingDistrict ? "Syncing..." : "Sync District"}</span>
-            </button>
-          )}
         </div>
 
         <div className="flex flex-col lg:flex-row lg:flex-nowrap items-stretch lg:items-center gap-2.5 lg:gap-1.5 xl:gap-2 lg:overflow-x-auto w-full lg:w-auto">

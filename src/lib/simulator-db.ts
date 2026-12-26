@@ -464,26 +464,65 @@ export async function syncSimulatorOrderStatus(
 
 export async function releaseSimulatorSlots(sourceOrderId: string, bookingId?: number): Promise<boolean> {
   try {
-    const idSuffix = bookingId ? `_${bookingId}` : (sourceOrderId.includes('_') ? `_${sourceOrderId.split('_').pop()}` : '');
-    
-    // Release in simulator_slot_locks
+    const cleanSource = String(sourceOrderId || '').trim();
+    const rawNum = cleanSource.replace(/^#+(PAYDUE|PAID)_FZ_/i, '').replace(/^#+/, '').split('_')[0];
+    const idExactSuffix = bookingId ? `_${bookingId}` : '';
+    const idPrefixLike = bookingId ? `%_${bookingId}_%` : '';
+    const idEndLike = bookingId ? `%_${bookingId}` : '';
+    const orderScopedExact = bookingId && rawNum ? `%_FZ_${rawNum}_${bookingId}` : '';
+    const orderScopedMulti = bookingId && rawNum ? `%_FZ_${rawNum}_${bookingId}_%` : '';
+    const orderAllMulti = !bookingId && rawNum ? `%_FZ_${rawNum}_%` : '';
+    const orderAllExact = !bookingId && rawNum ? `%_FZ_${rawNum}` : '';
+
+    // Release in simulator_slot_locks (handles single, multi-session `_1/_2`, and PAID/PAYDUE prefixes)
     await simulatorPool.query(
       `UPDATE simulator_slot_locks 
        SET status = 'CANCELLED' 
-       WHERE (source_order_id = $1 OR ($2 != '' AND source_order_id LIKE '%' || $2))
-         AND source_platform = 'HAVOC_RC_FUN_ZONE'`,
-      [sourceOrderId, idSuffix]
+       WHERE source_platform = 'HAVOC_RC_FUN_ZONE'
+         AND status != 'CANCELLED'
+         AND (
+           source_order_id = $1
+           OR ($2 != '' AND (source_order_id = $1 || $2 OR source_order_id LIKE $1 || $2 || '_%'))
+           OR ($3 != '' AND (source_order_id LIKE $3 OR source_order_id LIKE $4))
+           OR ($5 != '' AND (source_order_id LIKE $5 OR source_order_id LIKE $6))
+           OR ($7 != '' AND (source_order_id LIKE $7 OR source_order_id LIKE $8))
+         )`,
+      [
+        cleanSource,
+        idExactSuffix,
+        orderScopedExact,
+        orderScopedMulti,
+        orderAllExact,
+        orderAllMulti,
+        idEndLike,
+        idPrefixLike,
+      ]
     );
 
     // Also update Sim Podium's bookings table to CANCELLED
     await simulatorPool.query(
       `UPDATE bookings 
        SET status = 'CANCELLED' 
-       WHERE (order_id = $1 OR ($2 != '' AND order_id LIKE '%' || $2))`,
-      [sourceOrderId, idSuffix]
+       WHERE status != 'CANCELLED'
+         AND (
+           order_id = $1
+           OR ($2 != '' AND (order_id = $1 || $2 OR order_id LIKE $1 || $2 || '_%'))
+           OR ($3 != '' AND (order_id LIKE $3 OR order_id LIKE $4))
+           OR ($5 != '' AND (order_id LIKE $5 OR order_id LIKE $6))
+           OR ($7 != '' AND (order_id LIKE $7 OR order_id LIKE $8))
+         )`,
+      [
+        cleanSource,
+        idExactSuffix,
+        orderScopedExact,
+        orderScopedMulti,
+        orderAllExact,
+        orderAllMulti,
+        idEndLike,
+        idPrefixLike,
+      ]
     );
 
-    invalidateTakenSlotsCache();
     invalidateTakenSlotsCache();
     return true;
   } catch (err) {

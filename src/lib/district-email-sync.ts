@@ -5,6 +5,8 @@ import {
   addBatchBooking,
   getTickets,
   getTimeSlots,
+  getSiteSetting,
+  setSiteSetting,
   updateOrderGroupStatus,
   updateOrderGroupTags,
 } from "./db";
@@ -133,25 +135,61 @@ export async function syncDistrictBookingEmails(options?: {
       const timeSlots = getTimeSlots(false);
       const fallbackTicket = tickets.find((t) => t.active === 1) || tickets[0];
 
-      // Fetch messages since lookbackDate matching either District subject or sender
-      const uids = await client.search({ since: sinceDate });
-      if (!uids || uids.length === 0) {
+      const lastUidRaw = Number(getSiteSetting("district_imap_last_uid", "0") || 0);
+      const lastUid = Number.isFinite(lastUidRaw) && lastUidRaw > 0 ? lastUidRaw : 0;
+
+      // After the initial scan, only query UIDs strictly greater than lastUid (near-zero bandwidth!)
+      const searchCriteria = lastUid > 0 ? { uid: `${lastUid + 1}:*` } : { since: sinceDate };
+      const rawUids = await client.search(searchCriteria, { uid: true });
+      const uids = (rawUids || []).filter((u) => u > lastUid).sort((a, b) => a - b);
+      if (uids.length === 0) {
         return result;
       }
 
+      let maxProcessedUid = lastUid;
+
       for (const uid of uids) {
+        if (uid > maxProcessedUid) maxProcessedUid = uid;
         result.scanned += 1;
         let subject = "";
         let messageId: string | null = null;
 
         try {
-          const msg = await client.fetchOne(uid, { source: true, envelope: true });
+          // 1. Fetch tiny envelope headers first (~200 bytes) before downloading the full body
+          const headerMsg = await client.fetchOne(uid, { envelope: true }, { uid: true });
+          if (!headerMsg) continue;
+
+          const env = headerMsg.envelope;
+          const envSubject = env?.subject || "";
+          const envFrom = (env?.from || [])
+            .map((a) => `${a.name || ""} <${a.address || ""}>`)
+            .join(" ");
+          const envMsgId = env?.messageId || null;
+          subject = envSubject;
+          messageId = envMsgId;
+
+          // Skip emails we already processed
+          if (envMsgId && isBookingCodeAlreadyImported("", envMsgId)) {
+            result.skippedDuplicate += 1;
+            continue;
+          }
+
+          // Skip emails whose headers clearly aren't District (direct or forwarded "You have a new purchase")
+          const looksLikeDistrictHeader =
+            envFrom.toLowerCase().includes("district.in") ||
+            envSubject.toLowerCase().includes("new purchase");
+          if (!looksLikeDistrictHeader) {
+            continue;
+          }
+
+          // 2. Only download the full email body ONCE for matching unseen District emails
+          const msg = await client.fetchOne(uid, { source: true }, { uid: true });
           if (!msg || !msg.source) continue;
 
           const parsed = await simpleParser(msg.source);
-          subject = parsed.subject || "";
-          messageId = parsed.messageId || null;
-          const fromText = parsed.from?.text || "";
+          subject = parsed.subject || envSubject;
+          messageId = parsed.messageId || envMsgId || null;
+          const fromText = parsed.from?.text || envFrom;
           const bodyText = parsed.text || "";
           const bodyHtml = typeof parsed.html === "string" ? parsed.html : "";
 
@@ -252,6 +290,10 @@ export async function syncDistrictBookingEmails(options?: {
           result.errors.push(errMsg);
           logSyncAttempt({ messageId, subject, status: "failed", rawError: errMsg });
         }
+      }
+
+      if (maxProcessedUid > lastUid) {
+        setSiteSetting("district_imap_last_uid", String(maxProcessedUid));
       }
     } finally {
       lock.release();

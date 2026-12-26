@@ -1173,7 +1173,7 @@ export default function BookingsPage() {
                             </span>
                           </div>
                         )}
-                        {order.applied_coupon && (
+                        {order.applied_coupon && order.applied_coupon.toUpperCase() !== "DISTRICT" && (
                           <div className="mt-1">
                             <span 
                               className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-amber-100 text-amber-950 border border-amber-300 shadow-2xs"
@@ -1205,7 +1205,7 @@ export default function BookingsPage() {
                       <td className="py-4 px-4 whitespace-nowrap">
                         <div className="font-bold text-gray-900 flex items-center gap-2">
                           <span>{order.customer_name}</span>
-                          {order.applied_coupon && (
+                          {order.applied_coupon && order.applied_coupon.toUpperCase() !== "DISTRICT" && (
                             <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-800 border border-amber-300">
                               VIP Band Guest
                             </span>

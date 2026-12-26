@@ -253,7 +253,7 @@ export async function syncDistrictBookingEmails(options?: {
             booking.customerName,
             booking.customerEmail,
             booking.customerPhone,
-            "DISTRICT",
+            null,
             "Paid"
           );
 

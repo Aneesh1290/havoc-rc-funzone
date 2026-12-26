@@ -14,6 +14,11 @@ import {
   isLikelyDistrictEmail,
   parseDistrictBookingEmail,
 } from "./district-email-parser";
+import { sendBookingConfirmationEmail } from "./email";
+import {
+  sendBookingConfirmationWhatsApp,
+  notifyAdminsBookingWhatsApp,
+} from "./whatsapp";
 
 export interface DistrictSyncResult {
   success: boolean;
@@ -276,6 +281,56 @@ export async function syncDistrictBookingEmails(options?: {
             subject,
             status: "imported",
           });
+
+          // Send same confirmation Email & WhatsApp alerts as normal website bookings
+          const notifyItems = batchItems.map((bi) => {
+            const tObj = tickets.find((t) => t.id === bi.ticketId);
+            return {
+              ticketName: tObj?.name || "RC Fun Zone Pass",
+              quantity: bi.quantity,
+              date: bi.date,
+              timeSlot: bi.timeSlot,
+              itemTotal: bi.itemTotal,
+            };
+          });
+
+          if (booking.customerEmail) {
+            sendBookingConfirmationEmail({
+              orderId: orderCode,
+              customerName: booking.customerName,
+              customerEmail: booking.customerEmail,
+              customerPhone: booking.customerPhone,
+              totalAmount: booking.totalAmount,
+              paymentStatus: "Paid",
+              items: notifyItems,
+            }).catch((err) =>
+              console.error("[District Sync] Async confirmation email error:", err)
+            );
+          }
+
+          if (booking.customerPhone) {
+            sendBookingConfirmationWhatsApp({
+              orderId: orderCode,
+              customerName: booking.customerName,
+              customerPhone: booking.customerPhone,
+              totalAmount: booking.totalAmount,
+              paymentStatus: "Paid",
+              items: notifyItems,
+            }).catch((err) =>
+              console.error("[District Sync] Async confirmation WhatsApp error:", err)
+            );
+
+            notifyAdminsBookingWhatsApp({
+              orderId: orderCode,
+              customerName: booking.customerName,
+              customerPhone: booking.customerPhone,
+              totalAmount: booking.totalAmount,
+              paymentStatus: "Paid",
+              items: notifyItems,
+            }).catch((err) =>
+              console.error("[District Sync] Async admin WhatsApp alert error:", err)
+            );
+          }
 
           result.imported += 1;
           result.importedOrders.push({

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
-import { Filter, Search, ChevronDown, CheckSquare, Square, Download, Trash2, AlertTriangle, Loader2, FileSpreadsheet, ShieldCheck, TrendingUp, Building2, BellRing, Banknote, RotateCcw, Link as LinkIcon } from "lucide-react";
+import { Filter, Search, ChevronDown, CheckSquare, Square, Download, Trash2, AlertTriangle, Loader2, FileSpreadsheet, ShieldCheck, TrendingUp, Building2, BellRing, Banknote, RotateCcw, Link as LinkIcon, Send } from "lucide-react";
 import { fetchAllBookingsAction, deleteBookingsAction, fetchTimeSlotsAction, fetchTicketsAction, fetchCouponsAction, checkAndMarkNoShowBookingsAction } from "@/app/actions/tickets";
 import { formatOrderNumber, formatDateTime } from "@/lib/order-utils";
 import { getSlotWristbandColor, getWristbandBadgeStyle } from "@/lib/slotColors";
@@ -63,6 +63,51 @@ export default function BookingsPage() {
   const [isOrgBookingOpen, setIsOrgBookingOpen] = useState(false);
   const [isAdvanceModalOpen, setIsAdvanceModalOpen] = useState(false);
   const [isCustomPaymentLinkOpen, setIsCustomPaymentLinkOpen] = useState(false);
+  const [sendingLinkOrderNum, setSendingLinkOrderNum] = useState<number | null>(null);
+
+  const handleSendRowPaymentLink = async (e: React.MouseEvent, order: GroupedOrder) => {
+    e.stopPropagation();
+    if (!order.customer_phone) {
+      alert("This booking does not have a customer phone number.");
+      return;
+    }
+    const dueAmount = Math.max(0, Number(order.total_amount || 0) - Number(order.deposit_amount || 0));
+    const unpaidItemIds = (order.items || [])
+      .filter((i: any) => (i.payment_status || "").toLowerCase() !== "paid")
+      .map((i: any) => i.id);
+    const targetIds = unpaidItemIds.length > 0 ? unpaidItemIds : order.bookingIds;
+
+    if (
+      !confirm(
+        `Send WhatsApp payment link to ${order.customer_name || "Customer"} (${order.customer_phone}) for ₹${dueAmount.toLocaleString("en-IN")}?`
+      )
+    ) {
+      return;
+    }
+
+    setSendingLinkOrderNum(order.orderNumber);
+    try {
+      const res = await fetch("/api/admin/advance-notifications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          order_number: order.orderNumber,
+          booking_ids: targetIds,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data.success) {
+        alert(data.message || `Payment link sent for ${order.orderCode}!`);
+        loadBookings();
+      } else {
+        alert(data.error || "Failed to send payment link.");
+      }
+    } catch (err: any) {
+      alert(err?.message || "Failed to send payment link.");
+    } finally {
+      setSendingLinkOrderNum(null);
+    }
+  };
   const [sessionUser, setSessionUser] = useState<any>(null);
   const router = useRouter();
 
@@ -1266,21 +1311,45 @@ export default function BookingsPage() {
                           <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-green-50 text-green-700 border border-green-200">
                             Paid
                           </span>
-                        ) : order.payment_status === "Partially paid" ? (
-                          <div className="space-y-0.5">
-                            <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                              Partially Paid
-                            </span>
-                            {order.deposit_amount && order.deposit_amount > 0 && (
-                              <div className="text-[10px] text-amber-800 font-semibold">
-                                Adv: ₹{order.deposit_amount.toLocaleString('en-IN')} (Due: ₹{Math.max(0, order.total_amount - order.deposit_amount).toLocaleString('en-IN')})
-                              </div>
-                            )}
-                          </div>
                         ) : (
-                          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                            Unpaid
-                          </span>
+                          <div className="space-y-1">
+                            {order.payment_status === "Partially paid" ? (
+                              <>
+                                <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                  Partially Paid
+                                </span>
+                                {order.deposit_amount && order.deposit_amount > 0 ? (
+                                  <div className="text-[10px] text-amber-800 font-semibold">
+                                    Adv: ₹{order.deposit_amount.toLocaleString('en-IN')} (Due: ₹{Math.max(0, order.total_amount - order.deposit_amount).toLocaleString('en-IN')})
+                                  </div>
+                                ) : null}
+                              </>
+                            ) : (
+                              <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                Unpaid
+                              </span>
+                            )}
+                            {order.fulfillment_status?.toLowerCase() !== "canceled" &&
+                              order.fulfillment_status?.toLowerCase() !== "cancelled" &&
+                              Math.max(0, Number(order.total_amount || 0) - Number(order.deposit_amount || 0)) > 0 && (
+                                <div>
+                                  <button
+                                    type="button"
+                                    disabled={sendingLinkOrderNum === order.orderNumber}
+                                    onClick={(e) => handleSendRowPaymentLink(e, order)}
+                                    title="Send WhatsApp payment link for remaining amount due"
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs transition-colors disabled:opacity-60 cursor-pointer"
+                                  >
+                                    {sendingLinkOrderNum === order.orderNumber ? (
+                                      <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                                    ) : (
+                                      <Send className="w-2.5 h-2.5" />
+                                    )}
+                                    <span>{sendingLinkOrderNum === order.orderNumber ? "Sending..." : "Send Link"}</span>
+                                  </button>
+                                </div>
+                              )}
+                          </div>
                         )}
                       </td>
 

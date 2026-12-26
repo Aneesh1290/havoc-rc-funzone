@@ -1116,7 +1116,7 @@ export async function upgradeBookingItemAction(params: {
   targetTicketId: number;
   upgradeQuantity?: number;
   paymentConfirmed?: boolean;
-  paymentAction?: 'due' | 'collect' | 'link' | 'complimentary';
+  paymentAction?: 'due' | 'collect' | 'link' | 'complimentary' | 'downgrade';
   paymentMode?: string;
   paymentRef?: string;
   customDiffAmount?: number | null;
@@ -1136,8 +1136,17 @@ export async function upgradeBookingItemAction(params: {
     const effectiveUpgradeQty = Math.min(currentQty, Math.max(1, Number(params.upgradeQuantity ?? currentQty)));
     const isPartialSplit = effectiveUpgradeQty < currentQty;
 
-    // Only release old simulator slots if upgrading the ENTIRE row (not when splitting a partial quantity)
-    if (!isPartialSplit && bookingRow?.simulator_name && bookingRow?.simulator_slot && params.simulatorName !== undefined) {
+    // Only release old simulator slots if upgrading/downgrading the ENTIRE row (not when splitting a partial quantity)
+    const targetTicketRow = getTickets().find((t) => t.id === params.targetTicketId);
+    const targetHasSim = Boolean(
+      targetTicketRow && (targetTicketRow.has_simulator_perk || (targetTicketRow.name || '').toUpperCase().includes('VIP'))
+    );
+    if (
+      !isPartialSplit &&
+      bookingRow?.simulator_name &&
+      bookingRow?.simulator_slot &&
+      (params.simulatorName !== undefined || !targetHasSim)
+    ) {
       await releaseSimulatorSlots(orderCode, params.bookingItemId).catch(err => console.error("Error releasing old sim slots:", err));
     }
 

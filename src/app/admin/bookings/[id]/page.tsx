@@ -136,7 +136,7 @@ export default function OrderDetailPage() {
 
   // Upgrade Payment State
   const [upgradeQty, setUpgradeQty] = useState<number>(1);
-  const [upgradePaymentAction, setUpgradePaymentAction] = useState<'due' | 'link' | 'complimentary'>('due');
+  const [upgradePaymentAction, setUpgradePaymentAction] = useState<'due' | 'link' | 'complimentary' | 'downgrade'>('due');
   const [upgradeDiffAmount, setUpgradeDiffAmount] = useState<string>("0");
   const [upgradePaymentMode, setUpgradePaymentMode] = useState<'UPI' | 'Cash' | 'Card'>('UPI');
   const [upgradePaymentRef, setUpgradePaymentRef] = useState<string>("");
@@ -443,9 +443,14 @@ export default function OrderDetailPage() {
     const portionOriginalTotal = qty < maxQty
       ? Math.round((currentTotalFull / maxQty) * qty)
       : currentTotalFull;
-    const diff = Math.max(0, discountedTargetTotal - portionOriginalTotal);
-    setUpgradeDiffAmount(String(diff));
-    setUpgradePaymentAction(diff > 0 ? 'due' : 'complimentary');
+    const rawDiff = discountedTargetTotal - portionOriginalTotal;
+    if (rawDiff < 0) {
+      setUpgradeDiffAmount(String(Math.abs(rawDiff)));
+      setUpgradePaymentAction('downgrade');
+    } else {
+      setUpgradeDiffAmount(String(rawDiff));
+      setUpgradePaymentAction(rawDiff > 0 ? 'due' : 'complimentary');
+    }
   }, [targetUpgradeTicketId, isUpgradeModalOpen, upgradingItem, upgradeTicketsList, upgradeAppliedCoupon, upgradeQty]);
 
   // Upgrade Handlers
@@ -562,7 +567,11 @@ export default function OrderDetailPage() {
 
       const parsedDiff = Math.max(0, Number(upgradeDiffAmount) || 0);
       if (upgradePaymentAction !== 'complimentary' && parsedDiff <= 0) {
-        setUpgradeError("Extra payment amount must be greater than ₹0, or select 'Complimentary (₹0)'.");
+        setUpgradeError(
+          upgradePaymentAction === 'downgrade'
+            ? "Price reduction must be greater than ₹0, or select 'No Price Change (₹0)'."
+            : "Extra payment amount must be greater than ₹0, or select 'Complimentary (₹0)'."
+        );
         setIsSubmittingUpgrade(false);
         return;
       }
@@ -2654,7 +2663,7 @@ export default function OrderDetailPage() {
                     <Sparkles className="w-4 h-4 font-black" />
                   </span>
                   <div>
-                    <h3 className="font-bold text-gray-900 text-base">Upgrade Ticket Package</h3>
+                    <h3 className="font-bold text-gray-900 text-base">Upgrade / Downgrade Ticket Package</h3>
                     <p className="text-xs text-gray-500">Upgrade all or selected ticket(s) — balance goes to Amount Due</p>
                   </div>
                 </div>
@@ -3054,7 +3063,12 @@ export default function OrderDetailPage() {
                   <div className="flex items-center justify-between border-b border-indigo-100 pb-2">
                     <div>
                       <span className="font-black text-gray-900 text-xs uppercase tracking-wide block">
-                        Upgrade Price Change {effectiveUpgradeQty < currentQty ? `(${effectiveUpgradeQty} of ${currentQty} ticket${effectiveUpgradeQty > 1 ? 's' : ''})` : ''}
+                        {(() => {
+                          const targetStd = selectedTarget ? Math.round(Number(selectedTarget.price || 0) * effectiveUpgradeQty * 1.18) : 0;
+                          const isDowngrade = selectedTarget && targetStd < portionOriginalTotal;
+                          const qtyLabel = effectiveUpgradeQty < currentQty ? ` (${effectiveUpgradeQty} of ${currentQty} ticket${effectiveUpgradeQty > 1 ? 's' : ''})` : '';
+                          return `${isDowngrade ? 'Downgrade' : 'Upgrade'} Price Change${qtyLabel}`;
+                        })()}
                       </span>
                       <span className="text-[11px] text-gray-500">
                         Original ({effectiveUpgradeQty}): ₹{portionOriginalTotal.toLocaleString("en-IN")} &rarr; New Package (incl. GST): ₹
@@ -3069,47 +3083,92 @@ export default function OrderDetailPage() {
                   </div>
 
                   {/* 2 Action Modes */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <label
-                      onClick={() => setUpgradePaymentAction("due")}
-                      className={`flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition-all ${
-                        upgradePaymentAction === "due"
-                          ? "border-amber-500 bg-white shadow-xs font-bold text-amber-950 ring-1 ring-amber-400"
-                          : "border-gray-200 bg-white/60 text-gray-600 hover:bg-white"
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="upgradePaymentAction"
-                        checked={upgradePaymentAction === "due"}
-                        onChange={() => setUpgradePaymentAction("due")}
-                        className="text-amber-600 focus:ring-amber-500"
-                      />
-                      <span>Add to Amount Due</span>
-                    </label>
+                  {(() => {
+                    const targetStd = selectedTarget ? Math.round(Number(selectedTarget.price || 0) * effectiveUpgradeQty * 1.18) : 0;
+                    const isDowngradeTarget = Boolean(selectedTarget && targetStd < portionOriginalTotal);
+                    return (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {isDowngradeTarget ? (
+                          <label
+                            onClick={() => setUpgradePaymentAction("downgrade")}
+                            className={`flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition-all ${
+                              upgradePaymentAction === "downgrade"
+                                ? "border-sky-600 bg-white shadow-xs font-bold text-sky-950 ring-1 ring-sky-500"
+                                : "border-gray-200 bg-white/60 text-gray-600 hover:bg-white"
+                            }`}
+                          >
+                            <input
+                              type="radio"
+                              name="upgradePaymentAction"
+                              checked={upgradePaymentAction === "downgrade"}
+                              onChange={() => setUpgradePaymentAction("downgrade")}
+                              className="text-sky-600 focus:ring-sky-500"
+                            />
+                            <span>Reduce Price (Downgrade)</span>
+                          </label>
+                        ) : (
+                          <label
+                            onClick={() => setUpgradePaymentAction("due")}
+                            className={`flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition-all ${
+                              upgradePaymentAction === "due"
+                                ? "border-amber-500 bg-white shadow-xs font-bold text-amber-950 ring-1 ring-amber-400"
+                                : "border-gray-200 bg-white/60 text-gray-600 hover:bg-white"
+                            }`}
+                          >
+                            <input
+                              type="radio"
+                              name="upgradePaymentAction"
+                              checked={upgradePaymentAction === "due"}
+                              onChange={() => setUpgradePaymentAction("due")}
+                              className="text-amber-600 focus:ring-amber-500"
+                            />
+                            <span>Add to Amount Due</span>
+                          </label>
+                        )}
 
-                    <label
-                      onClick={() => setUpgradePaymentAction("complimentary")}
-                      className={`flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition-all ${
-                        upgradePaymentAction === "complimentary"
-                          ? "border-emerald-600 bg-white shadow-xs font-bold text-emerald-950 ring-1 ring-emerald-500"
-                          : "border-gray-200 bg-white/60 text-gray-600 hover:bg-white"
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="upgradePaymentAction"
-                        checked={upgradePaymentAction === "complimentary"}
-                        onChange={() => setUpgradePaymentAction("complimentary")}
-                        className="text-emerald-600 focus:ring-emerald-500"
-                      />
-                      <span>Complimentary (₹0)</span>
-                    </label>
-                  </div>
+                        <label
+                          onClick={() => setUpgradePaymentAction("complimentary")}
+                          className={`flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition-all ${
+                            upgradePaymentAction === "complimentary"
+                              ? "border-emerald-600 bg-white shadow-xs font-bold text-emerald-950 ring-1 ring-emerald-500"
+                              : "border-gray-200 bg-white/60 text-gray-600 hover:bg-white"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="upgradePaymentAction"
+                            checked={upgradePaymentAction === "complimentary"}
+                            onChange={() => setUpgradePaymentAction("complimentary")}
+                            className="text-emerald-600 focus:ring-emerald-500"
+                          />
+                          <span>{isDowngradeTarget ? "No Price Change (₹0)" : "Complimentary (₹0)"}</span>
+                        </label>
+                      </div>
+                    );
+                  })()}
 
                   {upgradePaymentAction === "complimentary" ? (
                     <div className="p-2.5 bg-emerald-50/80 border border-emerald-200 rounded-xl text-[11px] text-emerald-900">
-                      Free upgrade (₹0 extra). Existing booking total and payment status remain unchanged.
+                      No price change (₹0). Existing booking total and payment status remain unchanged.
+                    </div>
+                  ) : upgradePaymentAction === "downgrade" ? (
+                    <div className="space-y-3 pt-1">
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-600 mb-1">
+                          Price Reduction to Subtract (₹)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          value={upgradeDiffAmount}
+                          onChange={(e) => setUpgradeDiffAmount(e.target.value)}
+                          className="w-full px-3 py-2 bg-white border border-sky-200 rounded-xl font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                        />
+                      </div>
+                      <div className="p-2.5 bg-sky-50/80 border border-sky-200 rounded-xl text-[11px] text-sky-900">
+                        <strong>−₹{Number(upgradeDiffAmount || 0).toLocaleString("en-IN")}</strong> will be deducted from this item (new total: <strong>₹{Math.max(0, portionOriginalTotal - Number(upgradeDiffAmount || 0)).toLocaleString("en-IN")}</strong>). If already covered by what the customer paid, status automatically becomes <em>Paid</em> (Amount Due ₹0).
+                      </div>
                     </div>
                   ) : (
                     <div className="space-y-3 pt-1">
@@ -3191,7 +3250,9 @@ export default function OrderDetailPage() {
                           ? "Upgrade & Generate Link"
                           : upgradePaymentAction === "due"
                           ? "Apply Upgrade & Update Due"
-                          : "Confirm Complimentary Upgrade"}
+                          : upgradePaymentAction === "downgrade"
+                          ? "Apply Downgrade & Update Total"
+                          : "Confirm Package Change"}
                       </span>
                     </button>
                   </>

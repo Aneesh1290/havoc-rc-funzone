@@ -840,7 +840,7 @@ export function upgradeBookingItem(params: {
   targetTicketId: number;
   upgradeQuantity?: number;
   paymentConfirmed?: boolean;
-  paymentAction?: 'due' | 'collect' | 'link' | 'complimentary';
+  paymentAction?: 'due' | 'collect' | 'link' | 'complimentary' | 'downgrade';
   paymentMode?: string;
   paymentRef?: string;
   customDiffAmount?: number | null;
@@ -920,6 +920,17 @@ export function upgradeBookingItem(params: {
     tagNote = isPartialSplit
       ? `[Split & Upgraded ${upgradeQty} of ${currentQty} from ${current.current_ticket_name} to ${target.name}: +₹${diffAmount} collected via ${modeStr}${refPart}]`
       : `[Upgraded from ${current.current_ticket_name} to ${target.name} (Qty ${upgradeQty}): +₹${diffAmount} collected via ${modeStr}${refPart}]`;
+  } else if (action === 'downgrade' && diffAmount > 0) {
+    newTotalAmount = Math.max(0, portionOriginalTotal - diffAmount);
+    newDepositAmount = Math.min(portionAlreadyPaid, newTotalAmount);
+    if (newTotalAmount <= 0 || newDepositAmount >= newTotalAmount) {
+      newPaymentStatus = 'Paid';
+    } else {
+      newPaymentStatus = newDepositAmount > 0 ? 'Partially paid' : 'Unpaid';
+    }
+    tagNote = isPartialSplit
+      ? `[Split & Downgraded ${upgradeQty} of ${currentQty} from ${current.current_ticket_name} to ${target.name}: -₹${diffAmount}]`
+      : `[Downgraded from ${current.current_ticket_name} to ${target.name} (Qty ${upgradeQty}): -₹${diffAmount}]`;
   } else if (action === 'link' && diffAmount > 0) {
     newTotalAmount = portionOriginalTotal + diffAmount;
     newDepositAmount = portionAlreadyPaid;

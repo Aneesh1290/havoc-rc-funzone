@@ -778,7 +778,7 @@ function renderDaySheet(
             : `DISTRICT ZOMATO (₹${districtSplit.originalDistrictAmount})`;
           if (districtSplit.hasUpgradeOrExtra) {
             const directLine = districtSplit.directRef
-              ? `${districtSplit.directRef} (₹${districtSplit.directExtraAmount})`
+              ? `Direct Upgrade: ${districtSplit.directRef} (₹${districtSplit.directExtraAmount})`
               : `Direct Upgrade (₹${districtSplit.directExtraAmount})`;
             cleanDeskRef = `${districtLine}\n${directLine}`;
           } else {

@@ -116,7 +116,7 @@ export default function CheckoutPage() {
         const isAdminLoggedIn = Boolean(adminSession);
         setIsAdminLoggedInState(isAdminLoggedIn);
         const effectiveCfg: PublicPaymentConfig = isAdminLoggedIn
-          ? { ...cfg, enableDesk: true }
+          ? { ...cfg, enableOnline: false, enableDesk: true, defaultMethod: 'desk' }
           : cfg;
 
         setPaymentConfig(effectiveCfg);

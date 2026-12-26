@@ -443,6 +443,36 @@ export async function createBatchOrderAction(
   };
 }
 
+export async function syncDistrictEmailsAction(lookbackDays = 14) {
+  const session = await checkSessionAction();
+  if (
+    !session ||
+    (!hasUserPermission(session, "bookings:status") &&
+      !hasUserPermission(session, "bookings:payment") &&
+      !hasUserPermission(session, "bookings:checkin"))
+  ) {
+    return {
+      success: false,
+      configured: false,
+      error: "Access denied: Admin or desk staff permission required.",
+      scanned: 0,
+      imported: 0,
+      skippedDuplicate: 0,
+      failed: 0,
+      importedOrders: [],
+      errors: [],
+    };
+  }
+
+  const { syncDistrictBookingEmails } = await import("@/lib/district-email-sync");
+  const res = await syncDistrictBookingEmails({ lookbackDays });
+  if (res.imported > 0) {
+    revalidatePath("/admin/bookings");
+    revalidatePath("/admin");
+  }
+  return res;
+}
+
 export async function createAdminBookingAction(params: {
   items: BatchBookingItem[];
   customerName: string;

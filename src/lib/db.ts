@@ -352,6 +352,22 @@ export function initDB() {
   try { db.exec('CREATE INDEX IF NOT EXISTS idx_desk_pay_created ON desk_payment_links(created_at)'); } catch (e) {}
   try { db.exec('CREATE INDEX IF NOT EXISTS idx_pg_logs_merchant ON payment_gateway_logs(merchant_txn_no)'); } catch (e) {}
   try { db.exec('CREATE INDEX IF NOT EXISTS idx_pg_logs_created ON payment_gateway_logs(created_at)'); } catch (e) {}
+  try {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS district_email_sync_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        message_id TEXT,
+        booking_code TEXT,
+        order_number INTEGER,
+        subject TEXT,
+        status TEXT NOT NULL,
+        raw_error TEXT,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_district_sync_code ON district_email_sync_log(booking_code);
+      CREATE INDEX IF NOT EXISTS idx_district_sync_msgid ON district_email_sync_log(message_id);
+    `);
+  } catch (e) {}
   try { db.exec('ALTER TABLE bookings ADD COLUMN advance_notified_at TEXT'); } catch (e) {}
   try { db.exec('ALTER TABLE bookings ADD COLUMN admin_upcoming_notified_at TEXT'); } catch (e) {}
   try { db.exec('ALTER TABLE bookings ADD COLUMN refund_amount REAL'); } catch (e) {}

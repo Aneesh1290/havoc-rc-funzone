@@ -651,16 +651,16 @@ export default function BookingsPage() {
             </button>
           )}
 
-          {/* 1b. Cash Walk-In Booking Button - amber/orange pill */}
+          {/* 1b. Pay At Desk Booking Button - amber/orange pill */}
           {canDeskCheckIn && (
             <button
               type="button"
               onClick={() => setIsCashWalkInOpen(true)}
               className="w-full lg:w-auto flex items-center justify-center gap-2 lg:gap-1.5 px-4 lg:px-2.5 xl:px-3 py-3 lg:py-1.5 rounded-full text-sm lg:text-[11px] xl:text-xs font-bold transition-all bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white shadow-sm shadow-orange-500/20 whitespace-nowrap shrink-0 active:scale-[0.98]"
-              title="Manual Walk-in Booking for Guests Paying Cash"
+              title="Manual Booking for Guests Paying at the Desk"
             >
               <Banknote className="w-4 h-4 lg:w-3.5 lg:h-3.5 shrink-0" />
-              <span>Cash Walk-In Booking</span>
+              <span>Pay At Desk Booking</span>
             </button>
           )}
 

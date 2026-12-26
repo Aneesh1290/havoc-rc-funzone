@@ -75,7 +75,7 @@ export default function CashWalkInModal({
       });
 
       if (!res.success || !res.checkoutUrl) {
-        setErrorMsg(res.error || "Failed to generate cash walk-in booking link.");
+        setErrorMsg(res.error || "Failed to generate pay at desk booking link.");
         setIsSubmitting(false);
         return;
       }
@@ -124,7 +124,7 @@ export default function CashWalkInModal({
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="font-heading font-black text-gray-900 text-lg sm:text-xl">
-                  Cash Walk-In Booking
+                  Pay At Desk Booking
                 </h3>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-200">
                   Desk Counter

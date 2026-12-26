@@ -269,8 +269,8 @@ export async function syncDistrictBookingEmails(options?: {
             .map((it) => `${it.quantity}x ${it.rawName}`);
           const tagStr =
             unmatchedNotes.length > 0
-              ? `[District] [Verify item: ${unmatchedNotes.join(", ")}]`
-              : `[District]`;
+              ? `[District Zomato] [Verify item: ${unmatchedNotes.join(", ")}]`
+              : `[District Zomato]`;
           updateOrderGroupTags(created.orderNumber, tagStr);
 
           const orderCode = `#PAID_FZ_${created.orderNumber}`;

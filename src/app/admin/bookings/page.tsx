@@ -1183,7 +1183,7 @@ export default function BookingsPage() {
                       {/* Order Code */}
                       <td className="py-4 px-4 font-mono font-bold text-gray-900 whitespace-nowrap tracking-tight group-hover:text-[#ff5a1f] transition-colors">
                         <div>{order.orderCode}</div>
-                        {((order.tags || "").toLowerCase().includes("[district]") ||
+                        {((order.tags || "").toLowerCase().includes("[district") ||
                           (order.payment_ref || "").toUpperCase().startsWith("DISTRICT:")) && (
                           <div className="mt-1 flex items-center gap-1 flex-wrap">
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider border bg-purple-100 text-purple-800 border-purple-200 shadow-2xs">

@@ -261,7 +261,7 @@ export async function syncDistrictBookingEmails(options?: {
             throw new Error("addBatchBooking returned null");
           }
 
-          const paymentRef = `DISTRICT: ${booking.bookingCode}`;
+          const paymentRef = `DISTRICT ZOMATO: ${booking.bookingCode}`;
           updateOrderGroupStatus(created.orderNumber, "Paid", undefined, paymentRef);
 
           const unmatchedNotes = booking.items

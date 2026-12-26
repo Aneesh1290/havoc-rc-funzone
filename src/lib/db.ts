@@ -371,6 +371,7 @@ export function initDB() {
   try {
     db.exec("UPDATE bookings SET applied_coupon = NULL WHERE UPPER(COALESCE(applied_coupon, '')) = 'DISTRICT'");
     db.exec("UPDATE bookings SET tags = REPLACE(tags, '[District]', '[District Zomato]') WHERE tags LIKE '%[District]%'");
+    db.exec("UPDATE bookings SET payment_ref = REPLACE(payment_ref, 'DISTRICT: ', 'DISTRICT ZOMATO: ') WHERE payment_ref LIKE 'DISTRICT: %'");
   } catch (e) {}
   try { db.exec('ALTER TABLE bookings ADD COLUMN advance_notified_at TEXT'); } catch (e) {}
   try { db.exec('ALTER TABLE bookings ADD COLUMN admin_upcoming_notified_at TEXT'); } catch (e) {}

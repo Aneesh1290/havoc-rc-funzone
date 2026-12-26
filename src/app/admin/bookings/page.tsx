@@ -1184,13 +1184,13 @@ export default function BookingsPage() {
                       <td className="py-4 px-4 font-mono font-bold text-gray-900 whitespace-nowrap tracking-tight group-hover:text-[#ff5a1f] transition-colors">
                         <div>{order.orderCode}</div>
                         {((order.tags || "").toLowerCase().includes("[district") ||
-                          (order.payment_ref || "").toUpperCase().startsWith("DISTRICT:")) && (
+                          (order.payment_ref || "").toUpperCase().startsWith("DISTRICT")) && (
                           <div className="mt-1 flex items-center gap-1 flex-wrap">
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider border bg-purple-100 text-purple-800 border-purple-200 shadow-2xs">
                               DISTRICT ZOMATO
                             </span>
                             {(() => {
-                              const m = (order.payment_ref || "").match(/DISTRICT:\s*([A-Z0-9_-]+)/i);
+                              const m = (order.payment_ref || "").match(/DISTRICT(?:\s+ZOMATO)?:\s*([A-Z0-9_-]+)/i);
                               if (!m) return null;
                               return (
                                 <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-mono font-black tracking-wider bg-purple-50 text-purple-900 border border-purple-300">

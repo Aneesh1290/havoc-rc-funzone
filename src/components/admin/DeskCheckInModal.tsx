@@ -1316,8 +1316,8 @@ export default function DeskCheckInModal({
                                     })()}
 
                                     {(() => {
-                                      const districtRef = orderSessions.find((s) => (s.payment_ref || "").toUpperCase().includes("DISTRICT:"))?.payment_ref || "";
-                                      const districtMatch = districtRef.match(/DISTRICT:\s*([A-Z0-9_-]+)/i);
+                                      const districtRef = orderSessions.find((s) => (s.payment_ref || "").toUpperCase().includes("DISTRICT"))?.payment_ref || "";
+                                      const districtMatch = districtRef.match(/DISTRICT(?:\s+ZOMATO)?:\s*([A-Z0-9_-]+)/i);
                                       if (!districtMatch) return null;
                                       return (
                                         <span className="font-mono font-black text-xs sm:text-sm text-purple-950 bg-purple-200 border-2 border-purple-500 px-2.5 py-0.5 rounded-lg inline-flex items-center gap-1.5 shadow-sm animate-pulse">
@@ -1794,8 +1794,8 @@ export default function DeskCheckInModal({
                             </span>
 
                             {(() => {
-                              const districtRef = orderSessions.find((s) => (s.payment_ref || "").toUpperCase().includes("DISTRICT:"))?.payment_ref || "";
-                              const districtMatch = districtRef.match(/DISTRICT:\s*([A-Z0-9_-]+)/i);
+                              const districtRef = orderSessions.find((s) => (s.payment_ref || "").toUpperCase().includes("DISTRICT"))?.payment_ref || "";
+                              const districtMatch = districtRef.match(/DISTRICT(?:\s+ZOMATO)?:\s*([A-Z0-9_-]+)/i);
                               if (!districtMatch) return null;
                               return (
                                 <span className="font-mono font-black text-xs sm:text-sm text-purple-950 bg-purple-200 border-2 border-purple-500 px-2.5 py-0.5 rounded-lg inline-flex items-center gap-1.5 shadow-sm animate-pulse">

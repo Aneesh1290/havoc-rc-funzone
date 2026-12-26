@@ -2272,16 +2272,6 @@ export default function DeskCheckInModal({
                         <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                         <span>All selected active sessions are paid &amp; cleared for track entry!</span>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handleCancelWalkout(undefined, "Customer Changed Mind / Full Group Walkout")}
-                          disabled={isCancelingWalkout}
-                          className="px-3 py-1.5 rounded-lg text-red-600 hover:bg-red-100 bg-red-50 border border-red-200 font-bold text-xs transition-colors"
-                        >
-                          Cancel All / Walkout
-                        </button>
-                      </div>
                     </div>
                   );
                 }

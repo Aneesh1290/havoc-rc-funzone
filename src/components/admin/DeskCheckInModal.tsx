@@ -1321,7 +1321,7 @@ export default function DeskCheckInModal({
                                       if (!districtMatch) return null;
                                       return (
                                         <span className="font-mono font-black text-xs sm:text-sm text-purple-950 bg-purple-200 border-2 border-purple-500 px-2.5 py-0.5 rounded-lg inline-flex items-center gap-1.5 shadow-sm animate-pulse">
-                                          <span>DISTRICT CODE:</span>
+                                          <span>DISTRICT ZOMATO CODE:</span>
                                           <span className="tracking-wider">{districtMatch[1].toUpperCase()}</span>
                                         </span>
                                       );
@@ -1799,7 +1799,7 @@ export default function DeskCheckInModal({
                               if (!districtMatch) return null;
                               return (
                                 <span className="font-mono font-black text-xs sm:text-sm text-purple-950 bg-purple-200 border-2 border-purple-500 px-2.5 py-0.5 rounded-lg inline-flex items-center gap-1.5 shadow-sm animate-pulse">
-                                  <span>DISTRICT CODE:</span>
+                                  <span>DISTRICT ZOMATO CODE:</span>
                                   <span className="tracking-wider">{districtMatch[1].toUpperCase()}</span>
                                 </span>
                               );

@@ -1142,7 +1142,7 @@ export default function BookingsPage() {
                           (order.payment_ref || "").toUpperCase().startsWith("DISTRICT:")) && (
                           <div className="mt-1 flex items-center gap-1 flex-wrap">
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider border bg-purple-100 text-purple-800 border-purple-200 shadow-2xs">
-                              DISTRICT
+                              DISTRICT ZOMATO
                             </span>
                             {(() => {
                               const m = (order.payment_ref || "").match(/DISTRICT:\s*([A-Z0-9_-]+)/i);

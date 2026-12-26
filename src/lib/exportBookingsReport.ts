@@ -1,3 +1,4 @@
+import { parseDistrictBillingBreakdown } from "@/lib/order-utils";
 import ExcelJS from "exceljs";
 import { getSlotWristbandColor } from "./slotColors";
 import { normalizeDateToYmd } from "./slot-time-utils";
@@ -768,6 +769,15 @@ function renderDaySheet(
         let cleanDeskRef = order.payment_ref ? order.payment_ref.trim().replace(/\r\n/g, "\n").replace(/\n{2,}/g, "\n") : "-";
         if (couponLabel) {
           cleanDeskRef = cleanDeskRef === "-" ? couponLabel : `${cleanDeskRef}\n${couponLabel}`;
+        }
+        const districtSplit = parseDistrictBillingBreakdown({
+          tags: order.tags,
+          paymentRef: order.payment_ref,
+          totalAmount: totalAmt,
+        });
+        if (districtSplit.isDistrict && districtSplit.hasUpgradeOrExtra) {
+          const splitNote = `[District Zomato: ₹${districtSplit.originalDistrictAmount} | Direct Upgrade: +₹${districtSplit.directExtraAmount}]`;
+          cleanDeskRef = cleanDeskRef === "-" ? splitNote : `${cleanDeskRef}\n${splitNote}`;
         }
 
         // Dynamic row height calculated across ALL visual columns (Simulator, Desk Ref / UTR, Gateway Txn, Email, Name)

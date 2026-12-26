@@ -25,7 +25,7 @@ import {
   updateBookingSimulatorAction
 } from "@/app/actions/tickets";
 import { getSubcategoryBandsAction } from "@/app/actions/color-inventory";
-import { formatOrderNumber, formatDateTime } from "@/lib/order-utils";
+import { formatOrderNumber, formatDateTime, parseDistrictBillingBreakdown } from "@/lib/order-utils";
 import { getSlotWristbandColor, getWristbandBadgeStyle } from "@/lib/slotColors";
 import { hasUserPermission } from "@/lib/permissions";
 import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Edit2, Check, User, CreditCard, Tag, X, Building2, Printer, Sparkles, GraduationCap, PartyPopper, Briefcase, Flag, Users, Send, ExternalLink, Loader2, Plus, Trash2, Calendar, Clock, ArrowUpCircle, Phone, Mail, RotateCcw, Gamepad2 } from "lucide-react";
@@ -2220,6 +2220,49 @@ export default function OrderDetailPage() {
                   </div>
                 )}
               </div>
+
+              {/* District Zomato vs Direct Upgrade Billing Breakdown */}
+              {(() => {
+                const combinedTags = orderItems.map((i) => i.tags || "").join(" ") || (booking.tags || "");
+                const combinedRef = orderItems.map((i) => i.payment_ref || "").find((r) => r.toUpperCase().includes("DISTRICT")) || booking.payment_ref || "";
+                const split = parseDistrictBillingBreakdown({
+                  tags: combinedTags,
+                  paymentRef: combinedRef,
+                  totalAmount,
+                });
+                if (!split.isDistrict) return null;
+                return (
+                  <div className="mt-3 p-3.5 rounded-xl bg-purple-50/70 border border-purple-200 space-y-2 text-xs">
+                    <div className="flex items-center justify-between border-b border-purple-200/70 pb-1.5">
+                      <span className="font-black uppercase tracking-wider text-purple-900 text-[11px]">
+                        District Zomato Billing Split
+                      </span>
+                      {split.districtCode && (
+                        <span className="font-mono font-black text-[10px] bg-purple-200/80 text-purple-950 px-2 py-0.5 rounded">
+                          {split.districtCode}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center justify-between text-purple-950">
+                      <span>Original District Zomato Order</span>
+                      <span className="font-mono font-bold">₹{split.originalDistrictAmount.toFixed(2)}</span>
+                    </div>
+                    {split.hasUpgradeOrExtra && (
+                      <div className="flex items-center justify-between text-emerald-800">
+                        <span>
+                          Direct Upgrade (Havoc)
+                          {split.directRef ? <span className="block text-[10px] font-mono text-emerald-700">Ref: {split.directRef}</span> : null}
+                        </span>
+                        <span className="font-mono font-bold">+₹{split.directExtraAmount.toFixed(2)}</span>
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between font-black text-gray-900 pt-1.5 border-t border-purple-200/70">
+                      <span>Total Order Value</span>
+                      <span className="font-mono">₹{totalAmount.toFixed(2)}</span>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
 

@@ -1562,7 +1562,11 @@ export default function DeskCheckInModal({
                     const step1Unpaid = foundSessions.filter(
                       (s) => activeSessionIds.includes(s.id) && (s.payment_status || "").toLowerCase() !== "paid"
                     );
-                    const step1UnpaidTotal = step1Unpaid.reduce((sum, s) => sum + s.total_amount, 0);
+                    const step1UnpaidTotal = step1Unpaid.reduce((sum, s) => {
+                      const isPartial = (s.payment_status || "").toLowerCase() === "partially paid";
+                      const due = isPartial ? Math.max(0, s.total_amount - Number(s.deposit_amount || 0)) : s.total_amount;
+                      return sum + due;
+                    }, 0);
 
                     if (step1UnpaidTotal > 0) {
                       return (

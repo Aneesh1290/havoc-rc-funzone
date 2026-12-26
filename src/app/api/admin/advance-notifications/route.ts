@@ -240,7 +240,12 @@ export async function POST(req: NextRequest) {
         const hasStoredTotal = item.total_amount !== null && item.total_amount !== undefined && !isNaN(Number(item.total_amount));
         const baseAmount = (item.ticket_price || 0) * (item.quantity || 1);
         const effectiveAmount = hasStoredTotal ? Number(item.total_amount) : (baseAmount > 0 ? Math.round(baseAmount * 1.18) : 0);
-        orderTotal += effectiveAmount;
+        const isPartial = (item.payment_status || "").toLowerCase() === "partially paid";
+        const dueAmount = isPartial
+          ? Math.max(0, effectiveAmount - Number(item.deposit_amount || 0))
+          : effectiveAmount;
+        if (dueAmount <= 0) continue;
+        orderTotal += dueAmount;
 
         const ticketDef = ticketMap.get(item.ticket_id);
         holdItems.push({
@@ -252,7 +257,7 @@ export async function POST(req: NextRequest) {
           timeSlot: item.time_slot,
           time_slot: item.time_slot,
           quantity: item.quantity || 1,
-          itemTotal: effectiveAmount,
+          itemTotal: dueAmount,
           simulatorName: item.simulator_name,
           simulatorSlot: item.simulator_slot,
           bookingId: item.id,

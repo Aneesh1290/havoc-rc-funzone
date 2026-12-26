@@ -357,6 +357,11 @@ export default function BookingsPage() {
   const [filterFulfillmentStatuses, setFilterFulfillmentStatuses] = useState<string[]>([]);
   const [filterProduct, setFilterProduct] = useState<string>("ALL");
   const [filterPaymentStatuses, setFilterPaymentStatuses] = useState<string[]>([]);
+  const [sourceTab, setSourceTab] = useState<"all" | "district">("all");
+
+  const isDistrictOrder = (order: GroupedOrder) =>
+    (order.tags || "").toLowerCase().includes("[district") ||
+    (order.payment_ref || "").toUpperCase().includes("DISTRICT");
 
   const toggleSection = (section: string) => {
     setCollapsedSections(prev => ({ ...prev, [section]: !prev[section] }));
@@ -397,9 +402,12 @@ export default function BookingsPage() {
 
   // Distinct ticket product names available in current bookings
   const distinctProducts = Array.from(new Set(bookings.map(b => b.ticket_name).filter(Boolean)));
+  const districtOrderCount = groupedOrders.filter(isDistrictOrder).length;
 
   // Filter grouped orders
   const filteredOrders = groupedOrders.filter((order) => {
+    if (sourceTab === "district" && !isDistrictOrder(order)) return false;
+
     const q = searchQuery.toLowerCase();
     const orderNum = order.orderCode.toLowerCase();
     const customer = (order.customer_name || "").toLowerCase();
@@ -1079,8 +1087,34 @@ export default function BookingsPage() {
       )}
       {/* Orders Table Container */}
       <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-        {/* Table Toolbar (Filter & Search right-aligned above columns matching reference) */}
-        <div className="px-5 py-3 border-b border-gray-100 flex flex-wrap items-center justify-end gap-2.5 bg-white">
+        {/* Table Toolbar (Source Tabs left + Filter & Search right) */}
+        <div className="px-5 py-3 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2.5 bg-white">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSourceTab("all")}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                sourceTab === "all"
+                  ? "bg-gray-900 text-white shadow-sm"
+                  : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+              }`}
+            >
+              All Bookings ({groupedOrders.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSourceTab("district")}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer border ${
+                sourceTab === "district"
+                  ? "bg-purple-600 text-white border-purple-600 shadow-sm shadow-purple-600/20"
+                  : "bg-purple-50 text-purple-800 border-purple-200 hover:bg-purple-100"
+              }`}
+            >
+              District Zomato ({districtOrderCount})
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2.5">
           {/* Filter button that opens slide-over filter panel */}
           <button
             type="button"
@@ -1105,6 +1139,7 @@ export default function BookingsPage() {
               placeholder="Search..."
               className="w-full bg-gray-50/70 hover:bg-white focus:bg-white border border-gray-200 rounded-xl pl-9 pr-3.5 py-1.5 text-xs sm:text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#ff5a1f]/20 focus:border-[#ff5a1f] transition-all shadow-sm"
             />
+          </div>
           </div>
         </div>
 

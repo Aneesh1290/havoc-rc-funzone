@@ -767,17 +767,26 @@ function renderDaySheet(
 
         // Clean desk ref to normalize line breaks and trim extraneous whitespace
         let cleanDeskRef = order.payment_ref ? order.payment_ref.trim().replace(/\r\n/g, "\n").replace(/\n{2,}/g, "\n") : "-";
-        if (couponLabel) {
-          cleanDeskRef = cleanDeskRef === "-" ? couponLabel : `${cleanDeskRef}\n${couponLabel}`;
-        }
         const districtSplit = parseDistrictBillingBreakdown({
           tags: order.tags,
           paymentRef: order.payment_ref,
           totalAmount: totalAmt,
         });
-        if (districtSplit.isDistrict && districtSplit.hasUpgradeOrExtra) {
-          const splitNote = `[District Zomato: ₹${districtSplit.originalDistrictAmount} | Direct Upgrade: +₹${districtSplit.directExtraAmount}]`;
-          cleanDeskRef = cleanDeskRef === "-" ? splitNote : `${cleanDeskRef}\n${splitNote}`;
+        if (districtSplit.isDistrict) {
+          const districtLine = districtSplit.districtCode
+            ? `DISTRICT ZOMATO: ${districtSplit.districtCode} (₹${districtSplit.originalDistrictAmount})`
+            : `DISTRICT ZOMATO (₹${districtSplit.originalDistrictAmount})`;
+          if (districtSplit.hasUpgradeOrExtra) {
+            const directLine = districtSplit.directRef
+              ? `${districtSplit.directRef} (₹${districtSplit.directExtraAmount})`
+              : `Direct Upgrade (₹${districtSplit.directExtraAmount})`;
+            cleanDeskRef = `${districtLine}\n${directLine}`;
+          } else {
+            cleanDeskRef = districtLine;
+          }
+        }
+        if (couponLabel) {
+          cleanDeskRef = cleanDeskRef === "-" ? couponLabel : `${cleanDeskRef}\n${couponLabel}`;
         }
 
         // Dynamic row height calculated across ALL visual columns (Simulator, Desk Ref / UTR, Gateway Txn, Email, Name)

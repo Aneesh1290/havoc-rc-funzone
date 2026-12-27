@@ -1217,13 +1217,14 @@ export default function DeskCheckInModal({
 
                   {/* Sessions List with Check-In Toggles & Single Walkout */}
                   {(() => {
-                    // Exclude slots that have already been checked in (ATTENDED or fulfilled)
+                    // Include sessions that are NOT yet checked in OR still have an unpaid/partially paid balance
                     const pendingSessions = foundSessions.filter((s) => {
                       const isCanceled = (s.fulfillment_status || "").toLowerCase() === "canceled";
                       const isAlreadyAttended =
                         (s.fulfillment_status || "").toUpperCase() === "ATTENDED" ||
                         (s.fulfillment_status || "").toLowerCase() === "fulfilled";
-                      return !isCanceled && !isAlreadyAttended;
+                      const isUnpaidOrPartial = (s.payment_status || "").toLowerCase() !== "paid";
+                      return !isCanceled && (!isAlreadyAttended || isUnpaidOrPartial);
                     });
 
                     if (pendingSessions.length === 0) {

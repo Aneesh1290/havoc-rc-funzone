@@ -226,8 +226,36 @@ export function invalidateTakenSlotsCache() {
   takenSlotsCache.clear();
 }
 
+const ALL_STANDARD_SIM_SLOTS = [
+  "11AM-11:30AM", "11:30AM-12PM",
+  "12PM-12:30PM", "12:30PM-1PM",
+  "1PM-1:30PM", "1:30PM-2PM",
+  "2PM-2:30PM", "2:30PM-3PM",
+  "3PM-3:30PM", "3:30PM-4PM",
+  "4PM-4:30PM", "4:30PM-5PM",
+  "5PM-5:30PM", "5:30PM-6PM",
+  "6PM-6:30PM", "6:30PM-7PM",
+  "7PM-7:30PM", "7:30PM-8PM",
+  "8PM-8:30PM", "8:30PM-9PM",
+  "9PM-9:30PM", "9:30PM-10PM",
+];
+
 /**
- * Query locked/taken slots for a specific simulator and date
+ * Converts Sim Podium slot formats like "11:00 AM - 11:30 AM" or "02:00 PM - 02:30 PM"
+ * into RC Fun Zone's compact label format ("11AM-11:30AM", "2PM-2:30PM").
+ */
+function normalizeSimSlotToCompact(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .toUpperCase()
+    .replace(/\s*-\s*/g, '-')
+    .replace(/\s+/g, '')
+    .replace(/\b0(\d)/g, '$1')
+    .replace(/:00(AM|PM)/g, '$1');
+}
+
+/**
+ * Query locked/taken AND admin-blocked slots for a specific simulator and date
  */
 export async function getTakenSimulatorSlots(simulatorName: string, bookingDate: string): Promise<string[]> {
   const cacheKey = `${simulatorName}:::${bookingDate}`;
@@ -238,21 +266,61 @@ export async function getTakenSimulatorSlots(simulatorName: string, bookingDate:
 
   try {
     const formattedDate = formatToSimulatorDate(bookingDate);
+    const cleanDate = formattedDate.replace(/\s*\([A-Za-z]+\)$/, '').trim();
+
     // Timeout promise (3.5s) to avoid 60s freeze if Render PostgreSQL is cold/sleeping
-    const queryPromise = simulatorPool.query<{ booking_time: string }>(
+    const locksPromise = simulatorPool.query<{ booking_time: string }>(
       `SELECT booking_time FROM simulator_slot_locks 
-       WHERE simulator_name = $1 
-         AND (booking_date = $2 OR booking_date = $3)
-         AND status IN ('PENDING', 'PAID', 'ATTENDED', 'CONFIRMED');`,
-      [simulatorName, formattedDate, bookingDate]
+       WHERE LOWER(simulator_name) = LOWER($1)
+         AND (booking_date = $2 OR booking_date = $3 OR booking_date = $4)
+         AND status IN ('PENDING', 'PAID', 'ATTENDED', 'CONFIRMED', 'BLOCKED');`,
+      [simulatorName, formattedDate, cleanDate, bookingDate]
     );
 
-    const timeoutPromise = new Promise<{ rows: { booking_time: string }[] }>((resolve) =>
-      setTimeout(() => resolve({ rows: [] }), 3500)
+    const blocksPromise = simulatorPool.query<{ time_slot: string }>(
+      `SELECT time_slot FROM blocked_slots
+       WHERE (LOWER(simulator_name) = LOWER($1) OR UPPER(simulator_name) = 'ALL')
+         AND (booking_date = $2 OR booking_date = $3 OR booking_date = $4 OR UPPER(booking_date) = 'ALL');`,
+      [simulatorName, formattedDate, cleanDate, bookingDate]
+    ).catch((blockErr) => {
+      console.warn('Warning querying Sim Podium blocked_slots:', blockErr?.message || blockErr);
+      return { rows: [] as { time_slot: string }[] };
+    });
+
+    const timeoutPromise = new Promise<null>((resolve) =>
+      setTimeout(() => resolve(null), 3500)
     );
 
-    const res = await Promise.race([queryPromise, timeoutPromise]);
-    const results = res.rows.map(r => r.booking_time);
+    const raced = await Promise.race([
+      Promise.all([locksPromise, blocksPromise]),
+      timeoutPromise,
+    ]);
+
+    if (!raced) {
+      return [];
+    }
+
+    const [locksRes, blocksRes] = raced;
+    const slotSet = new Set<string>();
+
+    const addSlot = (rawSlot: string) => {
+      if (!rawSlot) return;
+      const trimmed = rawSlot.trim();
+      const upper = trimmed.toUpperCase();
+      if (upper === 'ALL_DAY' || upper === 'ALL') {
+        slotSet.add('ALL_DAY');
+        ALL_STANDARD_SIM_SLOTS.forEach((s) => slotSet.add(s));
+        return;
+      }
+      slotSet.add(trimmed);
+      const compact = normalizeSimSlotToCompact(trimmed);
+      if (compact) slotSet.add(compact);
+    };
+
+    locksRes.rows.forEach((r) => addSlot(r.booking_time));
+    blocksRes.rows.forEach((r) => addSlot(r.time_slot));
+
+    const results = Array.from(slotSet);
     takenSlotsCache.set(cacheKey, { data: results, timestamp: Date.now() });
     return results;
   } catch (err) {

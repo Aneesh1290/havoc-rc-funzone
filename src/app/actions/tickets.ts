@@ -221,7 +221,8 @@ export async function addBookingAction(
         totalAmount,
         simulatorName,
         simulatorSlot,
-        paymentStatus: result.paymentStatus
+        paymentStatus: result.paymentStatus,
+        orderUrl: `https://havocrcfunzone.in/admin/bookings/${result.id}`,
       }).catch(err => {
         console.error("Async confirmation email error:", err);
       });
@@ -378,6 +379,8 @@ export async function createBatchOrderAction(
         customerPhone,
         totalAmount,
         paymentStatus: initialPaymentStatus,
+        appliedCoupon: appliedCoupon || undefined,
+        orderUrl: `https://havocrcfunzone.in/admin/bookings/${result.primaryId}`,
         items: emailItems
       }).catch(err => {
         console.error("Async batch confirmation email error:", err);
@@ -574,6 +577,9 @@ export async function createAdminBookingAction(params: {
           customerPhone: cleanPhone,
           totalAmount,
           paymentStatus: result.paymentStatus,
+          appliedCoupon: params.appliedCoupon || undefined,
+          source: params.paymentOption === "pay_at_desk" ? "Pay At Desk" : "Admin Booking",
+          orderUrl: `https://havocrcfunzone.in/admin/bookings/${result.primaryId}`,
           items: orderItems,
         }).catch((err) => console.error("Async admin booking email error:", err));
       }

@@ -27,6 +27,29 @@ export interface BookingConfirmationEmailParams {
   paymentStatus?: string;
   items?: EmailOrderItem[];
   isRescheduled?: boolean;
+  source?: string;
+  paymentRef?: string;
+  appliedCoupon?: string;
+  remark?: string;
+  orderUrl?: string;
+}
+
+function escapeHtml(input?: string | null): string {
+  return String(input || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function formatPassName(name?: string | null): string {
+  const clean = String(name || "RC Fun Zone Pass").replace(/_/g, " ").trim();
+  if (clean.toUpperCase() === "VIP PARTICIPANT") return "VIP Participant";
+  if (clean.toUpperCase() === "VIP VISITOR") return "VIP Visitor";
+  if (clean.toUpperCase() === "PARTICIPANT") return "Participant";
+  if (clean.toUpperCase() === "VISITOR") return "Visitor";
+  return clean;
 }
 
 /**
@@ -258,50 +281,229 @@ export async function sendBookingConfirmationEmail(
 
     console.log("Customer confirmation email sent successfully to", params.customerEmail, "messageId:", info.messageId);
 
-    // 2. Send Admin Alert matching the exact Havoc System format to havochobbysim@gmail.com
+    // 2. Send formatted Admin Alert card to adminEmail
     try {
       const itemsCount = orderItems.reduce((acc, i) => acc + (i.quantity || 1), 0);
       const formattedTotal = Number(params.totalAmount).toFixed(2);
-      
-      // Build Experiences lines
-      const experiencesText = orderItems.map(i => {
-        let line = `- ${i.ticketName} | ${i.date} at ${i.timeSlot} | ${i.quantity} ${i.quantity > 1 ? 'Players' : 'Player'} | ₹${i.itemTotal}`;
-        if (i.simulatorName && i.simulatorSlot) {
-          line += `\n  * Attached Sim Perk: ${i.simulatorName} (${i.simulatorSlot})`;
-        }
-        return line;
-      }).join('\n');
+      const rawStatus = (params.paymentStatus || (params.totalAmount <= 0 ? "Paid" : "Unpaid")).trim();
+      const statusLower = rawStatus.toLowerCase();
+      const statusBadgeBg =
+        statusLower === "paid"
+          ? "#dcfce7"
+          : statusLower === "partially paid"
+          ? "#ffedd5"
+          : "#fef3c7";
+      const statusBadgeText =
+        statusLower === "paid"
+          ? "#166534"
+          : statusLower === "partially paid"
+          ? "#9a3412"
+          : "#92400e";
+      const statusBadgeBorder =
+        statusLower === "paid"
+          ? "#86efac"
+          : statusLower === "partially paid"
+          ? "#fdba74"
+          : "#fcd34d";
 
-      const experiencesHtml = orderItems.map(i => `
-        <div style="margin-bottom: 6px;">
-          - ${i.ticketName} | ${i.date} at ${i.timeSlot} | ${i.quantity} ${i.quantity > 1 ? 'Players' : 'Player'} | ₹${i.itemTotal}
-          ${i.simulatorName && i.simulatorSlot ? `<div style="color: #EA580C; font-weight: 600; margin-left: 14px; font-size: 12px;">🏎️ Sim Perk: ${i.simulatorName} (${i.simulatorSlot})</div>` : ''}
-        </div>
-      `).join('');
+      const isDistrictSource =
+        (params.source || "").toLowerCase().includes("district") ||
+        (params.paymentRef || "").toUpperCase().includes("DISTRICT");
+      const sourceLabel = params.source || (isDistrictSource ? "District Zomato" : "Website");
+      const adminDashboardUrl =
+        params.orderUrl || "https://havocrcfunzone.in/admin/bookings";
+
+      const formatSimLinesPlain = (simName?: string, simSlot?: string): string[] => {
+        if (!simName && !simSlot) return [];
+        const parsed = parseSimPerkDisplay(simName, simSlot);
+        if (parsed && parsed.length > 0) {
+          return parsed.map((p, idx) => {
+            const label = parsed.length > 1 ? `Session ${idx + 1}` : "Sim Perk";
+            const slotPart = p.slotLabel ? ` — ${p.slotLabel}` : "";
+            return `    • ${label}: ${p.simulatorName}${slotPart}`;
+          });
+        }
+        return [`    • Sim Perk: ${simName || "TBD"}${simSlot ? ` — ${simSlot}` : ""}`];
+      };
+
+      const formatSimLinesHtml = (simName?: string, simSlot?: string): string => {
+        if (!simName && !simSlot) return "";
+        const parsed = parseSimPerkDisplay(simName, simSlot);
+        const rows =
+          parsed && parsed.length > 0
+            ? parsed.map((p, idx) => {
+                const label = parsed.length > 1 ? `Session ${idx + 1}` : "Sim Perk";
+                const slotPart = p.slotLabel ? ` &mdash; <strong>${escapeHtml(p.slotLabel)}</strong>` : "";
+                return `<div style="margin-top: 3px; font-size: 12px; color: #9a3412; line-height: 1.4;">🏎️ <span style="font-weight: 700;">${label}:</span> ${escapeHtml(p.simulatorName)}${slotPart}</div>`;
+              })
+            : [
+                `<div style="margin-top: 3px; font-size: 12px; color: #9a3412;">🏎️ <span style="font-weight: 700;">Sim Perk:</span> ${escapeHtml(simName || "TBD")}${simSlot ? ` &mdash; <strong>${escapeHtml(simSlot)}</strong>` : ""}</div>`,
+              ];
+        return `<div style="margin-top: 6px; padding: 6px 10px; background-color: #fff7ed; border-left: 3px solid #f97316; border-radius: 4px;">${rows.join("")}</div>`;
+      };
+
+      // Plain-text fallback
+      const experiencesText = orderItems
+        .map((i) => {
+          const niceName = formatPassName(i.ticketName);
+          let line = `- ${niceName} | ${i.date} • ${i.timeSlot} | Qty ${i.quantity} | ₹${Number(i.itemTotal).toFixed(2)}`;
+          const simLines = formatSimLinesPlain(i.simulatorName, i.simulatorSlot);
+          if (simLines.length > 0) line += `\n${simLines.join("\n")}`;
+          return line;
+        })
+        .join("\n");
+
+      const adminPlain = [
+        params.isRescheduled ? "A booking has been rescheduled." : "A new order has been booked.",
+        "",
+        `Order ID: ${params.orderId}`,
+        `Source: ${sourceLabel}`,
+        `Payment Status: ${rawStatus.toUpperCase()}`,
+        `Total Amount: ₹${formattedTotal}`,
+        params.paymentRef ? `Payment Ref: ${params.paymentRef}` : null,
+        params.appliedCoupon ? `Coupon: ${params.appliedCoupon}` : null,
+        "",
+        `Customer: ${params.customerName}`,
+        params.customerPhone ? `Phone: ${params.customerPhone}` : null,
+        `Email: ${params.customerEmail}`,
+        params.remark ? `\nRemark: ${params.remark}` : null,
+        "",
+        `Experiences (${itemsCount}):`,
+        experiencesText,
+        "",
+        `Open in Admin Dashboard: ${adminDashboardUrl}`,
+      ]
+        .filter((l) => l !== null)
+        .join("\n");
+
+      // Branded HTML table rows
+      const experiencesHtml = orderItems
+        .map((i, idx) => {
+          const niceName = formatPassName(i.ticketName);
+          const band = getSlotWristbandColor(i.timeSlot);
+          const rowBorder = idx < orderItems.length - 1 ? "border-bottom: 1px solid #e2e8f0;" : "";
+          const simHtml = formatSimLinesHtml(i.simulatorName, i.simulatorSlot);
+          return `
+            <tr>
+              <td style="padding: 12px 10px; ${rowBorder} vertical-align: top;">
+                <div style="font-weight: 700; color: #0f172a; font-size: 13px;">${escapeHtml(niceName)}</div>
+                ${simHtml}
+              </td>
+              <td style="padding: 12px 8px; ${rowBorder} vertical-align: top; white-space: nowrap;">
+                <div style="font-size: 13px; color: #0f172a; font-weight: 600;">${escapeHtml(i.date)}</div>
+                <div style="font-size: 12px; color: #475569; margin-top: 2px;">
+                  <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background-color: ${band.hex}; border: 1px solid rgba(0,0,0,0.15); margin-right: 4px; vertical-align: middle;"></span>${escapeHtml(i.timeSlot)}
+                </div>
+              </td>
+              <td style="padding: 12px 8px; ${rowBorder} vertical-align: top; text-align: center; font-size: 13px; font-weight: 700; color: #0f172a;">
+                ${i.quantity}
+              </td>
+              <td style="padding: 12px 10px; ${rowBorder} vertical-align: top; text-align: right; font-size: 13px; font-weight: 700; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap;">
+                ₹${Number(i.itemTotal).toFixed(2)}
+              </td>
+            </tr>
+          `;
+        })
+        .join("");
 
       const adminSubject = params.isRescheduled
-        ? `[RESCHEDULED] Booking Update: ${params.orderId} - ${params.customerName} (${itemsCount} ${itemsCount > 1 ? 'items' : 'item'})`
-        : `New Booking Alert: ${params.orderId} - ${params.customerName} (${itemsCount} ${itemsCount > 1 ? 'items' : 'item'})`;
-      
-      const adminPlain = `A new order has been booked.\n\nOrder ID: ${params.orderId}\nCustomer Name: ${params.customerName}\nCustomer Email: ${params.customerEmail}\nTotal Amount: ₹${formattedTotal}\n\nExperiences (${itemsCount}):\n${experiencesText}\n\nPlease check the admin dashboard for details.`;
+        ? `[RESCHEDULED] ${params.orderId} - ${params.customerName} (${itemsCount} ${itemsCount > 1 ? "items" : "item"})`
+        : `${isDistrictSource ? "[DISTRICT] " : ""}New Booking: ${params.orderId} - ${params.customerName} (${rawStatus.toUpperCase()} • ₹${formattedTotal})`;
 
       const adminHtml = `
-        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 14px; color: #1E293B; line-height: 1.6;">
-          <p style="margin: 0 0 16px 0;">A new order has been booked.</p>
-          
-          <p style="margin: 0 0 16px 0;">
-            Order ID: <strong>${params.orderId}</strong><br>
-            Customer Name: ${params.customerName}<br>
-            Customer Email: <a href="mailto:${params.customerEmail}" style="color: #2563EB;">${params.customerEmail}</a><br>
-            Total Amount: ₹${formattedTotal}
-          </p>
+        <div style="background-color: #f1f5f9; padding: 20px 12px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #0f172a;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 620px; margin: 0 auto; background-color: #ffffff; border-radius: 14px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 2px 8px rgba(15,23,42,0.06);">
+            <!-- Header -->
+            <tr>
+              <td style="background-color: #0f172a; padding: 18px 24px; border-bottom: 4px solid #ff5a1f;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                  <tr>
+                    <td>
+                      <div style="font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: ${params.isRescheduled ? "#fbbf24" : "#fb923c"};">
+                        ${params.isRescheduled ? "Booking Rescheduled" : "New Booking Alert"} &bull; Havoc RC Fun Zone
+                      </div>
+                      <div style="font-size: 22px; font-weight: 900; color: #ffffff; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin-top: 4px;">
+                        ${escapeHtml(params.orderId)}
+                      </div>
+                    </td>
+                    <td style="text-align: right; vertical-align: middle;">
+                      <span style="display: inline-block; padding: 5px 12px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; background-color: ${statusBadgeBg}; color: ${statusBadgeText}; border: 1px solid ${statusBadgeBorder};">
+                        ${escapeHtml(rawStatus)}
+                      </span>
+                      ${isDistrictSource ? `<div style="margin-top: 6px;"><span style="display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 10px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; background-color: #f3e8ff; color: #6b21a8; border: 1px solid #d8b4fe;">District Zomato</span></div>` : ""}
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
 
-          <p style="margin: 0 0 16px 0;">
-            Experiences (${itemsCount}):<br>
-            ${experiencesHtml}
-          </p>
+            <!-- Customer & Payment Summary -->
+            <tr>
+              <td style="padding: 20px 24px 12px 24px;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;">
+                  <tr>
+                    <td style="padding: 14px 16px; width: 55%; vertical-align: top; border-right: 1px solid #e2e8f0;">
+                      <div style="font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b; margin-bottom: 6px;">Customer Details</div>
+                      <div style="font-size: 15px; font-weight: 800; color: #0f172a;">${escapeHtml(params.customerName)}</div>
+                      ${params.customerPhone ? `<div style="font-size: 13px; color: #334155; margin-top: 3px;">📞 <a href="tel:${escapeHtml(params.customerPhone)}" style="color: #0f172a; text-decoration: none; font-weight: 600;">${escapeHtml(params.customerPhone)}</a></div>` : ""}
+                      ${params.customerEmail ? `<div style="font-size: 12px; color: #475569; margin-top: 3px;">✉️ <a href="mailto:${escapeHtml(params.customerEmail)}" style="color: #2563eb; text-decoration: none;">${escapeHtml(params.customerEmail)}</a></div>` : ""}
+                    </td>
+                    <td style="padding: 14px 16px; width: 45%; vertical-align: top;">
+                      <div style="font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b; margin-bottom: 6px;">Payment Summary</div>
+                      <div style="font-size: 20px; font-weight: 900; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;">₹${formattedTotal}</div>
+                      <div style="font-size: 12px; color: #475569; margin-top: 4px;">Source: <strong style="color: #0f172a;">${escapeHtml(sourceLabel)}</strong></div>
+                      ${params.paymentRef ? `<div style="font-size: 11px; color: #475569; margin-top: 3px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;">Ref: ${escapeHtml(params.paymentRef)}</div>` : ""}
+                      ${params.appliedCoupon ? `<div style="font-size: 11px; color: #6b21a8; margin-top: 3px; font-weight: 700;">🎟️ Coupon: ${escapeHtml(params.appliedCoupon)}</div>` : ""}
+                    </td>
+                  </tr>
+                </table>
 
-          <p style="margin: 0;">Please check the admin dashboard for details.</p>
+                ${params.remark ? `
+                  <div style="margin-top: 12px; padding: 10px 14px; background-color: #fef3c7; border: 1px solid #f59e0b; border-radius: 8px; font-size: 12px; color: #78350f;">
+                    <strong>⚠️ Remark:</strong> ${escapeHtml(params.remark)}
+                  </div>
+                ` : ""}
+              </td>
+            </tr>
+
+            <!-- Booked Experiences Table -->
+            <tr>
+              <td style="padding: 8px 24px 18px 24px;">
+                <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b; margin-bottom: 8px;">
+                  Booked Experiences (${itemsCount} ${itemsCount > 1 ? "passes" : "pass"})
+                </div>
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border: 1px solid #e2e8f0; border-radius: 10px; border-collapse: separate; border-spacing: 0; overflow: hidden;">
+                  <thead>
+                    <tr style="background-color: #f8fafc;">
+                      <th align="left" style="padding: 9px 10px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; border-bottom: 1px solid #e2e8f0;">Pass / Activity</th>
+                      <th align="left" style="padding: 9px 8px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; border-bottom: 1px solid #e2e8f0;">Date &amp; Slot</th>
+                      <th align="center" style="padding: 9px 8px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; border-bottom: 1px solid #e2e8f0;">Qty</th>
+                      <th align="right" style="padding: 9px 10px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; border-bottom: 1px solid #e2e8f0;">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${experiencesHtml}
+                  </tbody>
+                </table>
+              </td>
+            </tr>
+
+            <!-- CTA Button -->
+            <tr>
+              <td style="padding: 4px 24px 22px 24px; text-align: center;">
+                <a href="${escapeHtml(adminDashboardUrl)}" style="display: inline-block; background-color: #ff5a1f; color: #ffffff; text-decoration: none; font-size: 13px; font-weight: 800; padding: 11px 26px; border-radius: 999px;">
+                  Open in Admin Dashboard &rarr;
+                </a>
+              </td>
+            </tr>
+
+            <!-- Footer -->
+            <tr>
+              <td style="background-color: #f8fafc; padding: 12px 24px; border-top: 1px solid #e2e8f0; text-align: center; font-size: 11px; color: #64748b;">
+                Automated booking alert from Havoc RC Fun Zone &bull; Reply directly to contact the customer.
+              </td>
+            </tr>
+          </table>
         </div>
       `;
 

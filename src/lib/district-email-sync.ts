@@ -302,6 +302,9 @@ export async function syncDistrictBookingEmails(options?: {
               customerPhone: booking.customerPhone,
               totalAmount: booking.totalAmount,
               paymentStatus: "Paid",
+              source: "District Zomato",
+              paymentRef,
+              orderUrl: `https://havocrcfunzone.in/admin/bookings/${created.primaryId}`,
               items: notifyItems,
             }).catch((err) =>
               console.error("[District Sync] Async confirmation email error:", err)

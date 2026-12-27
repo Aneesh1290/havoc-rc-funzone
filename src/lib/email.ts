@@ -333,11 +333,11 @@ export async function sendBookingConfirmationEmail(
           parsed && parsed.length > 0
             ? parsed.map((p, idx) => {
                 const label = parsed.length > 1 ? `Session ${idx + 1}` : "Sim Perk";
-                const slotPart = p.slotLabel ? ` &mdash; <strong>${escapeHtml(p.slotLabel)}</strong>` : "";
-                return `<div style="margin-top: 3px; font-size: 12px; color: #9a3412; line-height: 1.4;">🏎️ <span style="font-weight: 700;">${label}:</span> ${escapeHtml(p.simulatorName)}${slotPart}</div>`;
+                const slotPart = p.slotLabel ? ` &mdash; <span style="white-space: nowrap;"><strong>${escapeHtml(p.slotLabel)}</strong></span>` : "";
+                return `<div style="margin-top: 3px; font-size: 12px; color: #9a3412; line-height: 1.45;">🏎️ <span style="font-weight: 700;">${label}:</span> ${escapeHtml(p.simulatorName)}${slotPart}</div>`;
               })
             : [
-                `<div style="margin-top: 3px; font-size: 12px; color: #9a3412;">🏎️ <span style="font-weight: 700;">Sim Perk:</span> ${escapeHtml(simName || "TBD")}${simSlot ? ` &mdash; <strong>${escapeHtml(simSlot)}</strong>` : ""}</div>`,
+                `<div style="margin-top: 3px; font-size: 12px; color: #9a3412; line-height: 1.45;">🏎️ <span style="font-weight: 700;">Sim Perk:</span> ${escapeHtml(simName || "TBD")}${simSlot ? ` &mdash; <span style="white-space: nowrap;"><strong>${escapeHtml(simSlot)}</strong></span>` : ""}</div>`,
               ];
         return `<div style="margin-top: 6px; padding: 6px 10px; background-color: #fff7ed; border-left: 3px solid #f97316; border-radius: 4px;">${rows.join("")}</div>`;
       };
@@ -385,20 +385,20 @@ export async function sendBookingConfirmationEmail(
           const simHtml = formatSimLinesHtml(i.simulatorName, i.simulatorSlot);
           return `
             <tr>
-              <td style="padding: 12px 10px; ${rowBorder} vertical-align: top;">
+              <td style="padding: 12px 12px; ${rowBorder} vertical-align: top;">
                 <div style="font-weight: 700; color: #0f172a; font-size: 13px;">${escapeHtml(niceName)}</div>
                 ${simHtml}
               </td>
-              <td style="padding: 12px 8px; ${rowBorder} vertical-align: top; white-space: nowrap;">
+              <td style="padding: 12px 10px; ${rowBorder} vertical-align: top; white-space: nowrap;">
                 <div style="font-size: 13px; color: #0f172a; font-weight: 600;">${escapeHtml(i.date)}</div>
-                <div style="font-size: 12px; color: #475569; margin-top: 2px;">
+                <div style="font-size: 12px; color: #475569; margin-top: 2px; white-space: nowrap;">
                   <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background-color: ${band.hex}; border: 1px solid rgba(0,0,0,0.15); margin-right: 4px; vertical-align: middle;"></span>${escapeHtml(i.timeSlot)}
                 </div>
               </td>
-              <td style="padding: 12px 8px; ${rowBorder} vertical-align: top; text-align: center; font-size: 13px; font-weight: 700; color: #0f172a;">
+              <td style="padding: 12px 6px; ${rowBorder} vertical-align: top; text-align: center; font-size: 13px; font-weight: 700; color: #0f172a; white-space: nowrap;">
                 ${i.quantity}
               </td>
-              <td style="padding: 12px 10px; ${rowBorder} vertical-align: top; text-align: right; font-size: 13px; font-weight: 700; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap;">
+              <td style="padding: 12px 12px; ${rowBorder} vertical-align: top; text-align: right; font-size: 13px; font-weight: 700; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap;">
                 ₹${Number(i.itemTotal).toFixed(2)}
               </td>
             </tr>
@@ -412,7 +412,7 @@ export async function sendBookingConfirmationEmail(
 
       const adminHtml = `
         <div style="background-color: #f1f5f9; padding: 20px 12px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #0f172a;">
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 620px; margin: 0 auto; background-color: #ffffff; border-radius: 14px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 2px 8px rgba(15,23,42,0.06);">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 680px; margin: 0 auto; background-color: #ffffff; border-radius: 14px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 2px 8px rgba(15,23,42,0.06);">
             <!-- Header -->
             <tr>
               <td style="background-color: #0f172a; padding: 18px 24px; border-bottom: 4px solid #ff5a1f;">
@@ -472,13 +472,13 @@ export async function sendBookingConfirmationEmail(
                 <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b; margin-bottom: 8px;">
                   Booked Experiences (${itemsCount} ${itemsCount > 1 ? "passes" : "pass"})
                 </div>
-                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border: 1px solid #e2e8f0; border-radius: 10px; border-collapse: separate; border-spacing: 0; overflow: hidden;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border: 1px solid #e2e8f0; border-radius: 10px; border-collapse: separate; border-spacing: 0; overflow: hidden; table-layout: fixed;">
                   <thead>
                     <tr style="background-color: #f8fafc;">
-                      <th align="left" style="padding: 9px 10px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; border-bottom: 1px solid #e2e8f0;">Pass / Activity</th>
-                      <th align="left" style="padding: 9px 8px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; border-bottom: 1px solid #e2e8f0;">Date &amp; Slot</th>
-                      <th align="center" style="padding: 9px 8px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; border-bottom: 1px solid #e2e8f0;">Qty</th>
-                      <th align="right" style="padding: 9px 10px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; border-bottom: 1px solid #e2e8f0;">Amount</th>
+                      <th align="left" width="54%" style="padding: 10px 12px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; border-bottom: 1px solid #e2e8f0; white-space: nowrap;">Pass / Activity</th>
+                      <th align="left" width="22%" style="padding: 10px 10px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; border-bottom: 1px solid #e2e8f0; white-space: nowrap;">Date &amp; Slot</th>
+                      <th align="center" width="8%" style="padding: 10px 6px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; border-bottom: 1px solid #e2e8f0; white-space: nowrap;">Qty</th>
+                      <th align="right" width="16%" style="padding: 10px 12px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; border-bottom: 1px solid #e2e8f0; white-space: nowrap;">Amount</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -572,7 +572,7 @@ export async function sendTestAdminBookingEmail(toEmail: string): Promise<{ succ
     const band = getSlotWristbandColor("5PM-6PM");
     const adminHtml = `
       <div style="background-color: #f1f5f9; padding: 20px 12px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #0f172a;">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 620px; margin: 0 auto; background-color: #ffffff; border-radius: 14px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 2px 8px rgba(15,23,42,0.06);">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 680px; margin: 0 auto; background-color: #ffffff; border-radius: 14px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 2px 8px rgba(15,23,42,0.06);">
           <tr>
             <td style="background-color: #0f172a; padding: 18px 24px; border-bottom: 4px solid #ff5a1f;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
@@ -627,45 +627,45 @@ export async function sendTestAdminBookingEmail(toEmail: string): Promise<{ succ
               <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b; margin-bottom: 8px;">
                 Booked Experiences (2 passes)
               </div>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border: 1px solid #e2e8f0; border-radius: 10px; border-collapse: separate; border-spacing: 0; overflow: hidden;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border: 1px solid #e2e8f0; border-radius: 10px; border-collapse: separate; border-spacing: 0; overflow: hidden; table-layout: fixed;">
                 <thead>
                   <tr style="background-color: #f8fafc;">
-                    <th align="left" style="padding: 9px 10px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; border-bottom: 1px solid #e2e8f0;">Pass / Activity</th>
-                    <th align="left" style="padding: 9px 8px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; border-bottom: 1px solid #e2e8f0;">Date &amp; Slot</th>
-                    <th align="center" style="padding: 9px 8px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; border-bottom: 1px solid #e2e8f0;">Qty</th>
-                    <th align="right" style="padding: 9px 10px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; border-bottom: 1px solid #e2e8f0;">Amount</th>
+                    <th align="left" width="54%" style="padding: 10px 12px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; border-bottom: 1px solid #e2e8f0; white-space: nowrap;">Pass / Activity</th>
+                    <th align="left" width="22%" style="padding: 10px 10px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; border-bottom: 1px solid #e2e8f0; white-space: nowrap;">Date &amp; Slot</th>
+                    <th align="center" width="8%" style="padding: 10px 6px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; border-bottom: 1px solid #e2e8f0; white-space: nowrap;">Qty</th>
+                    <th align="right" width="16%" style="padding: 10px 12px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; border-bottom: 1px solid #e2e8f0; white-space: nowrap;">Amount</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr>
-                    <td style="padding: 12px 10px; border-bottom: 1px solid #e2e8f0; vertical-align: top;">
+                    <td style="padding: 12px 12px; border-bottom: 1px solid #e2e8f0; vertical-align: top;">
                       <div style="font-weight: 700; color: #0f172a; font-size: 13px;">VIP Participant</div>
                       <div style="margin-top: 6px; padding: 6px 10px; background-color: #fff7ed; border-left: 3px solid #f97316; border-radius: 4px;">
-                        <div style="margin-top: 2px; font-size: 12px; color: #9a3412;">🏎️ <span style="font-weight: 700;">Session 1:</span> Race Sim GT &mdash; <strong>6PM-6:30PM</strong></div>
-                        <div style="margin-top: 3px; font-size: 12px; color: #9a3412;">🏎️ <span style="font-weight: 700;">Session 2:</span> Play Station PS5 - Station Two &mdash; <strong>6:30PM-7PM</strong></div>
+                        <div style="margin-top: 2px; font-size: 12px; color: #9a3412; line-height: 1.45;">🏎️ <span style="font-weight: 700;">Session 1:</span> Race Sim GT &mdash; <span style="white-space: nowrap;"><strong>6PM-6:30PM</strong></span></div>
+                        <div style="margin-top: 3px; font-size: 12px; color: #9a3412; line-height: 1.45;">🏎️ <span style="font-weight: 700;">Session 2:</span> Play Station PS5 - Station Two &mdash; <span style="white-space: nowrap;"><strong>6:30PM-7PM</strong></span></div>
                       </div>
                     </td>
-                    <td style="padding: 12px 8px; border-bottom: 1px solid #e2e8f0; vertical-align: top; white-space: nowrap;">
+                    <td style="padding: 12px 10px; border-bottom: 1px solid #e2e8f0; vertical-align: top; white-space: nowrap;">
                       <div style="font-size: 13px; color: #0f172a; font-weight: 600;">Dec 27</div>
-                      <div style="font-size: 12px; color: #475569; margin-top: 2px;">
+                      <div style="font-size: 12px; color: #475569; margin-top: 2px; white-space: nowrap;">
                         <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background-color: ${band.hex}; border: 1px solid rgba(0,0,0,0.15); margin-right: 4px; vertical-align: middle;"></span>5PM-6PM
                       </div>
                     </td>
-                    <td style="padding: 12px 8px; border-bottom: 1px solid #e2e8f0; vertical-align: top; text-align: center; font-size: 13px; font-weight: 700; color: #0f172a;">1</td>
-                    <td style="padding: 12px 10px; border-bottom: 1px solid #e2e8f0; vertical-align: top; text-align: right; font-size: 13px; font-weight: 700; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap;">₹2360.00</td>
+                    <td style="padding: 12px 6px; border-bottom: 1px solid #e2e8f0; vertical-align: top; text-align: center; font-size: 13px; font-weight: 700; color: #0f172a; white-space: nowrap;">1</td>
+                    <td style="padding: 12px 12px; border-bottom: 1px solid #e2e8f0; vertical-align: top; text-align: right; font-size: 13px; font-weight: 700; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap;">₹2360.00</td>
                   </tr>
                   <tr>
-                    <td style="padding: 12px 10px; vertical-align: top;">
+                    <td style="padding: 12px 12px; vertical-align: top;">
                       <div style="font-weight: 700; color: #0f172a; font-size: 13px;">Visitor</div>
                     </td>
-                    <td style="padding: 12px 8px; vertical-align: top; white-space: nowrap;">
+                    <td style="padding: 12px 10px; vertical-align: top; white-space: nowrap;">
                       <div style="font-size: 13px; color: #0f172a; font-weight: 600;">Dec 27</div>
-                      <div style="font-size: 12px; color: #475569; margin-top: 2px;">
+                      <div style="font-size: 12px; color: #475569; margin-top: 2px; white-space: nowrap;">
                         <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background-color: ${band.hex}; border: 1px solid rgba(0,0,0,0.15); margin-right: 4px; vertical-align: middle;"></span>5PM-6PM
                       </div>
                     </td>
-                    <td style="padding: 12px 8px; vertical-align: top; text-align: center; font-size: 13px; font-weight: 700; color: #0f172a;">1</td>
-                    <td style="padding: 12px 10px; vertical-align: top; text-align: right; font-size: 13px; font-weight: 700; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap;">₹590.00</td>
+                    <td style="padding: 12px 6px; vertical-align: top; text-align: center; font-size: 13px; font-weight: 700; color: #0f172a; white-space: nowrap;">1</td>
+                    <td style="padding: 12px 12px; vertical-align: top; text-align: right; font-size: 13px; font-weight: 700; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap;">₹590.00</td>
                   </tr>
                 </tbody>
               </table>

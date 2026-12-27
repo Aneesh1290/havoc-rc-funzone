@@ -442,18 +442,20 @@ export async function sendBookingConfirmationEmail(
               <td style="padding: 20px 24px 12px 24px;">
                 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;">
                   <tr>
-                    <td style="padding: 14px 16px; width: 55%; vertical-align: top; border-right: 1px solid #e2e8f0;">
+                    <td style="padding: 14px 16px; vertical-align: top; border-bottom: 1px solid #e2e8f0;">
                       <div style="font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b; margin-bottom: 6px;">Customer Details</div>
-                      <div style="font-size: 15px; font-weight: 800; color: #0f172a;">${escapeHtml(params.customerName)}</div>
-                      ${params.customerPhone ? `<div style="font-size: 13px; color: #334155; margin-top: 3px;">📞 <a href="tel:${escapeHtml(params.customerPhone)}" style="color: #0f172a; text-decoration: none; font-weight: 600;">${escapeHtml(params.customerPhone)}</a></div>` : ""}
-                      ${params.customerEmail ? `<div style="font-size: 12px; color: #475569; margin-top: 3px;">✉️ <a href="mailto:${escapeHtml(params.customerEmail)}" style="color: #2563eb; text-decoration: none;">${escapeHtml(params.customerEmail)}</a></div>` : ""}
+                      <div style="font-size: 15px; font-weight: 800; color: #0f172a; line-height: 1.3;">${escapeHtml(params.customerName)}</div>
+                      ${params.customerPhone ? `<div style="font-size: 13px; color: #334155; margin-top: 4px; white-space: nowrap;">📞 <a href="tel:${escapeHtml(params.customerPhone)}" style="color: #0f172a; text-decoration: none; font-weight: 600;">${escapeHtml(params.customerPhone)}</a></div>` : ""}
+                      ${params.customerEmail ? `<div style="font-size: 13px; color: #475569; margin-top: 4px; word-break: break-all;">✉️ <a href="mailto:${escapeHtml(params.customerEmail)}" style="color: #2563eb; text-decoration: none;">${escapeHtml(params.customerEmail)}</a></div>` : ""}
                     </td>
-                    <td style="padding: 14px 16px; width: 45%; vertical-align: top;">
+                  </tr>
+                  <tr>
+                    <td style="padding: 14px 16px; vertical-align: top;">
                       <div style="font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b; margin-bottom: 6px;">Payment Summary</div>
-                      <div style="font-size: 20px; font-weight: 900; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;">₹${formattedTotal}</div>
-                      <div style="font-size: 12px; color: #475569; margin-top: 4px;">Source: <strong style="color: #0f172a;">${escapeHtml(sourceLabel)}</strong></div>
-                      ${params.paymentRef ? `<div style="font-size: 11px; color: #475569; margin-top: 3px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;">Ref: ${escapeHtml(params.paymentRef)}</div>` : ""}
-                      ${params.appliedCoupon ? `<div style="font-size: 11px; color: #6b21a8; margin-top: 3px; font-weight: 700;">🎟️ Coupon: ${escapeHtml(params.appliedCoupon)}</div>` : ""}
+                      <div style="font-size: 20px; font-weight: 900; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; line-height: 1.2;">₹${formattedTotal}</div>
+                      <div style="font-size: 12px; color: #475569; margin-top: 5px;">Source: <strong style="color: #0f172a;">${escapeHtml(sourceLabel)}</strong></div>
+                      ${params.paymentRef ? `<div style="font-size: 12px; color: #475569; margin-top: 3px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-word;">Ref: ${escapeHtml(params.paymentRef)}</div>` : ""}
+                      ${params.appliedCoupon ? `<div style="font-size: 12px; color: #6b21a8; margin-top: 3px; font-weight: 700;">🎟️ Coupon: ${escapeHtml(params.appliedCoupon)}</div>` : ""}
                     </td>
                   </tr>
                 </table>
@@ -595,17 +597,19 @@ export async function sendTestAdminBookingEmail(toEmail: string): Promise<{ succ
             <td style="padding: 20px 24px 12px 24px;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;">
                 <tr>
-                  <td style="padding: 14px 16px; width: 55%; vertical-align: top; border-right: 1px solid #e2e8f0;">
+                  <td style="padding: 14px 16px; vertical-align: top; border-bottom: 1px solid #e2e8f0;">
                     <div style="font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b; margin-bottom: 6px;">Customer Details</div>
-                    <div style="font-size: 15px; font-weight: 800; color: #0f172a;">Sample Guest</div>
-                    <div style="font-size: 13px; color: #334155; margin-top: 3px;">📞 <a href="tel:9876543210" style="color: #0f172a; text-decoration: none; font-weight: 600;">9876543210</a></div>
-                    <div style="font-size: 12px; color: #475569; margin-top: 3px;">✉️ <a href="mailto:${escapeHtml(recipient)}" style="color: #2563eb; text-decoration: none;">${escapeHtml(recipient)}</a></div>
+                    <div style="font-size: 15px; font-weight: 800; color: #0f172a; line-height: 1.3;">Sample Guest</div>
+                    <div style="font-size: 13px; color: #334155; margin-top: 4px; white-space: nowrap;">📞 <a href="tel:+919876543210" style="color: #0f172a; text-decoration: none; font-weight: 600;">+91 9876543210</a></div>
+                    <div style="font-size: 13px; color: #475569; margin-top: 4px; word-break: break-all;">✉️ <a href="mailto:${escapeHtml(recipient)}" style="color: #2563eb; text-decoration: none;">${escapeHtml(recipient)}</a></div>
                   </td>
-                  <td style="padding: 14px 16px; width: 45%; vertical-align: top;">
+                </tr>
+                <tr>
+                  <td style="padding: 14px 16px; vertical-align: top;">
                     <div style="font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b; margin-bottom: 6px;">Payment Summary</div>
-                    <div style="font-size: 20px; font-weight: 900; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;">₹${sampleTotal}</div>
-                    <div style="font-size: 12px; color: #475569; margin-top: 4px;">Source: <strong style="color: #0f172a;">District Zomato</strong></div>
-                    <div style="font-size: 11px; color: #475569; margin-top: 3px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;">Ref: DISTRICT ZOMATO: TEST88</div>
+                    <div style="font-size: 20px; font-weight: 900; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; line-height: 1.2;">₹${sampleTotal}</div>
+                    <div style="font-size: 12px; color: #475569; margin-top: 5px;">Source: <strong style="color: #0f172a;">District Zomato</strong></div>
+                    <div style="font-size: 12px; color: #475569; margin-top: 3px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-word;">Ref: DISTRICT ZOMATO: TEST88</div>
                   </td>
                 </tr>
               </table>

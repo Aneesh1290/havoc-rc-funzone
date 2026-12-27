@@ -52,6 +52,7 @@ import {
   AdminBookingAlertSettings
 } from "@/app/actions/payment-settings";
 import { getRecoveryContactsAction, saveRecoveryContactsAction } from "@/app/login/actions";
+import { sendTestAdminEmailAction } from "@/app/actions/tickets";
 
 export default function SettingsPage() {
   // Password state
@@ -72,6 +73,11 @@ export default function SettingsPage() {
   const [recoveryEmail2, setRecoveryEmail2] = useState("");
   const [isSavingRecovery, setIsSavingRecovery] = useState(false);
   const [recoveryFeedback, setRecoveryFeedback] = useState<{ success: boolean; message: string } | null>(null);
+
+  // Test Admin Email state
+  const [testEmailAddress, setTestEmailAddress] = useState("");
+  const [isSendingTestEmail, setIsSendingTestEmail] = useState(false);
+  const [testEmailFeedback, setTestEmailFeedback] = useState<{ success: boolean; message: string } | null>(null);
 
   useEffect(() => {
     getRecoveryContactsAction().then((res) => {
@@ -1239,6 +1245,88 @@ export default function SettingsPage() {
               </button>
             </div>
           </form>
+        </div>
+
+        {/* ========================================================================= */}
+        {/* 3a. TEST ADMIN BOOKING ALERT EMAIL                                       */}
+        {/* ========================================================================= */}
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 sm:p-8">
+          <div className="flex items-center gap-3 border-b border-gray-100 pb-3 mb-4">
+            <Send className="w-5 h-5 text-[#ff5a1f]" />
+            <div>
+              <h3 className="text-lg font-bold text-gray-900">Send Test Booking Email</h3>
+              <p className="text-xs text-gray-500">
+                Preview the formatted admin booking alert email (with sample VIP Participant, Sim Perks, and badges).
+              </p>
+            </div>
+          </div>
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setIsSendingTestEmail(true);
+              setTestEmailFeedback(null);
+              try {
+                const res = await sendTestAdminEmailAction(testEmailAddress.trim());
+                if (res.success) {
+                  setTestEmailFeedback({
+                    success: true,
+                    message: `Test booking email sent to ${testEmailAddress.trim() || "default admin email"}!`,
+                  });
+                } else {
+                  setTestEmailFeedback({
+                    success: false,
+                    message: res.error || "Failed to send test email.",
+                  });
+                }
+              } catch (err: any) {
+                setTestEmailFeedback({
+                  success: false,
+                  message: err?.message || "Failed to send test email.",
+                });
+              } finally {
+                setIsSendingTestEmail(false);
+              }
+            }}
+            className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center"
+          >
+            <input
+              type="email"
+              value={testEmailAddress}
+              onChange={(e) => setTestEmailAddress(e.target.value)}
+              placeholder="Enter email address (leave blank for default admin email)"
+              className="flex-1 px-4 py-2.5 text-sm border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#ff5a1f]/30 focus:border-[#ff5a1f]"
+            />
+            <button
+              type="submit"
+              disabled={isSendingTestEmail}
+              className="px-5 py-2.5 rounded-xl bg-[#ff5a1f] hover:bg-orange-600 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition-all disabled:opacity-60 whitespace-nowrap cursor-pointer"
+            >
+              {isSendingTestEmail ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Sending...</span>
+                </>
+              ) : (
+                <>
+                  <Send className="w-4 h-4" />
+                  <span>Send Test Email</span>
+                </>
+              )}
+            </button>
+          </form>
+
+          {testEmailFeedback && (
+            <div
+              className={`mt-3 p-3 rounded-xl text-xs font-bold border ${
+                testEmailFeedback.success
+                  ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                  : "bg-red-50 text-red-700 border-red-200"
+              }`}
+            >
+              {testEmailFeedback.message}
+            </div>
+          )}
         </div>
 
         {/* ========================================================================= */}

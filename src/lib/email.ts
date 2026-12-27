@@ -528,6 +528,179 @@ export async function sendBookingConfirmationEmail(
   }
 }
 
+export async function sendTestAdminBookingEmail(toEmail: string): Promise<{ success: boolean; error?: string }> {
+  try {
+    const transporter = getEmailTransporter();
+    if (!transporter) {
+      return { success: false, error: "SMTP not configured (missing SMTP_USER or SMTP_PASS)." };
+    }
+
+    const recipient = (toEmail || process.env.ADMIN_EMAIL || process.env.SMTP_USER || "").trim();
+    if (!recipient || !recipient.includes("@")) {
+      return { success: false, error: "Please enter a valid recipient email address." };
+    }
+
+    const fromAddress = process.env.SMTP_FROM || `"Havoc RC Fun Zone" <${process.env.SMTP_USER}>`;
+    const sampleOrderId = "#PAID_FZ_TEST";
+    const sampleTotal = "2950.00";
+    const sampleUrl = "https://havocrcfunzone.in/admin/bookings";
+
+    const adminPlain = [
+      "[TEST] A new order has been booked.",
+      "",
+      `Order ID: ${sampleOrderId}`,
+      "Source: District Zomato",
+      "Payment Status: PAID",
+      `Total Amount: ₹${sampleTotal}`,
+      "Payment Ref: DISTRICT ZOMATO: TEST88",
+      "",
+      "Customer: Sample Guest",
+      "Phone: 9876543210",
+      `Email: ${recipient}`,
+      "",
+      "Remark: Test email preview from Admin Settings",
+      "",
+      "Experiences (2):",
+      "- VIP Participant | Dec 27 • 5PM-6PM | Qty 1 | ₹2360.00",
+      "    • Session 1: Race Sim GT — 6PM-6:30PM",
+      "    • Session 2: Play Station PS5 - Station Two — 6:30PM-7PM",
+      "- Visitor | Dec 27 • 5PM-6PM | Qty 1 | ₹590.00",
+      "",
+      `Open in Admin Dashboard: ${sampleUrl}`,
+    ].join("\n");
+
+    const band = getSlotWristbandColor("5PM-6PM");
+    const adminHtml = `
+      <div style="background-color: #f1f5f9; padding: 20px 12px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #0f172a;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 620px; margin: 0 auto; background-color: #ffffff; border-radius: 14px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 2px 8px rgba(15,23,42,0.06);">
+          <tr>
+            <td style="background-color: #0f172a; padding: 18px 24px; border-bottom: 4px solid #ff5a1f;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td>
+                    <div style="font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #fb923c;">
+                      New Booking Alert (Test Preview) &bull; Havoc RC Fun Zone
+                    </div>
+                    <div style="font-size: 22px; font-weight: 900; color: #ffffff; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin-top: 4px;">
+                      ${sampleOrderId}
+                    </div>
+                  </td>
+                  <td style="text-align: right; vertical-align: middle;">
+                    <span style="display: inline-block; padding: 5px 12px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; background-color: #dcfce7; color: #166534; border: 1px solid #86efac;">
+                      PAID
+                    </span>
+                    <div style="margin-top: 6px;">
+                      <span style="display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 10px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; background-color: #f3e8ff; color: #6b21a8; border: 1px solid #d8b4fe;">
+                        District Zomato
+                      </span>
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 20px 24px 12px 24px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;">
+                <tr>
+                  <td style="padding: 14px 16px; width: 55%; vertical-align: top; border-right: 1px solid #e2e8f0;">
+                    <div style="font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b; margin-bottom: 6px;">Customer Details</div>
+                    <div style="font-size: 15px; font-weight: 800; color: #0f172a;">Sample Guest</div>
+                    <div style="font-size: 13px; color: #334155; margin-top: 3px;">📞 <a href="tel:9876543210" style="color: #0f172a; text-decoration: none; font-weight: 600;">9876543210</a></div>
+                    <div style="font-size: 12px; color: #475569; margin-top: 3px;">✉️ <a href="mailto:${escapeHtml(recipient)}" style="color: #2563eb; text-decoration: none;">${escapeHtml(recipient)}</a></div>
+                  </td>
+                  <td style="padding: 14px 16px; width: 45%; vertical-align: top;">
+                    <div style="font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b; margin-bottom: 6px;">Payment Summary</div>
+                    <div style="font-size: 20px; font-weight: 900; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;">₹${sampleTotal}</div>
+                    <div style="font-size: 12px; color: #475569; margin-top: 4px;">Source: <strong style="color: #0f172a;">District Zomato</strong></div>
+                    <div style="font-size: 11px; color: #475569; margin-top: 3px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;">Ref: DISTRICT ZOMATO: TEST88</div>
+                  </td>
+                </tr>
+              </table>
+              <div style="margin-top: 12px; padding: 10px 14px; background-color: #fef3c7; border: 1px solid #f59e0b; border-radius: 8px; font-size: 12px; color: #78350f;">
+                <strong>⚠️ Remark:</strong> Test email preview sent from Admin Settings
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 8px 24px 18px 24px;">
+              <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b; margin-bottom: 8px;">
+                Booked Experiences (2 passes)
+              </div>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border: 1px solid #e2e8f0; border-radius: 10px; border-collapse: separate; border-spacing: 0; overflow: hidden;">
+                <thead>
+                  <tr style="background-color: #f8fafc;">
+                    <th align="left" style="padding: 9px 10px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; border-bottom: 1px solid #e2e8f0;">Pass / Activity</th>
+                    <th align="left" style="padding: 9px 8px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; border-bottom: 1px solid #e2e8f0;">Date &amp; Slot</th>
+                    <th align="center" style="padding: 9px 8px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; border-bottom: 1px solid #e2e8f0;">Qty</th>
+                    <th align="right" style="padding: 9px 10px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; border-bottom: 1px solid #e2e8f0;">Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td style="padding: 12px 10px; border-bottom: 1px solid #e2e8f0; vertical-align: top;">
+                      <div style="font-weight: 700; color: #0f172a; font-size: 13px;">VIP Participant</div>
+                      <div style="margin-top: 6px; padding: 6px 10px; background-color: #fff7ed; border-left: 3px solid #f97316; border-radius: 4px;">
+                        <div style="margin-top: 2px; font-size: 12px; color: #9a3412;">🏎️ <span style="font-weight: 700;">Session 1:</span> Race Sim GT &mdash; <strong>6PM-6:30PM</strong></div>
+                        <div style="margin-top: 3px; font-size: 12px; color: #9a3412;">🏎️ <span style="font-weight: 700;">Session 2:</span> Play Station PS5 - Station Two &mdash; <strong>6:30PM-7PM</strong></div>
+                      </div>
+                    </td>
+                    <td style="padding: 12px 8px; border-bottom: 1px solid #e2e8f0; vertical-align: top; white-space: nowrap;">
+                      <div style="font-size: 13px; color: #0f172a; font-weight: 600;">Dec 27</div>
+                      <div style="font-size: 12px; color: #475569; margin-top: 2px;">
+                        <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background-color: ${band.hex}; border: 1px solid rgba(0,0,0,0.15); margin-right: 4px; vertical-align: middle;"></span>5PM-6PM
+                      </div>
+                    </td>
+                    <td style="padding: 12px 8px; border-bottom: 1px solid #e2e8f0; vertical-align: top; text-align: center; font-size: 13px; font-weight: 700; color: #0f172a;">1</td>
+                    <td style="padding: 12px 10px; border-bottom: 1px solid #e2e8f0; vertical-align: top; text-align: right; font-size: 13px; font-weight: 700; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap;">₹2360.00</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 12px 10px; vertical-align: top;">
+                      <div style="font-weight: 700; color: #0f172a; font-size: 13px;">Visitor</div>
+                    </td>
+                    <td style="padding: 12px 8px; vertical-align: top; white-space: nowrap;">
+                      <div style="font-size: 13px; color: #0f172a; font-weight: 600;">Dec 27</div>
+                      <div style="font-size: 12px; color: #475569; margin-top: 2px;">
+                        <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background-color: ${band.hex}; border: 1px solid rgba(0,0,0,0.15); margin-right: 4px; vertical-align: middle;"></span>5PM-6PM
+                      </div>
+                    </td>
+                    <td style="padding: 12px 8px; vertical-align: top; text-align: center; font-size: 13px; font-weight: 700; color: #0f172a;">1</td>
+                    <td style="padding: 12px 10px; vertical-align: top; text-align: right; font-size: 13px; font-weight: 700; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap;">₹590.00</td>
+                  </tr>
+                </tbody>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 4px 24px 22px 24px; text-align: center;">
+              <a href="${sampleUrl}" style="display: inline-block; background-color: #ff5a1f; color: #ffffff; text-decoration: none; font-size: 13px; font-weight: 800; padding: 11px 26px; border-radius: 999px;">
+                Open in Admin Dashboard &rarr;
+              </a>
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color: #f8fafc; padding: 12px 24px; border-top: 1px solid #e2e8f0; text-align: center; font-size: 11px; color: #64748b;">
+              Test preview from Havoc RC Fun Zone Settings &bull; No real booking was created.
+            </td>
+          </tr>
+        </table>
+      </div>
+    `;
+
+    await transporter.sendMail({
+      from: fromAddress,
+      to: recipient,
+      subject: `[TEST] New Booking Alert: ${sampleOrderId} - Havoc RC Fun Zone`,
+      text: adminPlain,
+      html: adminHtml,
+    });
+
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Failed to send test email." };
+  }
+}
+
 export async function sendOtpEmail(toEmail: string, otp: string, username: string): Promise<{ success: boolean; error?: string }> {
   try {
     const transporter = getEmailTransporter();

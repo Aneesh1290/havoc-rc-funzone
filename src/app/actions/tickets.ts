@@ -446,6 +446,15 @@ export async function createBatchOrderAction(
   };
 }
 
+export async function sendTestAdminEmailAction(toEmail: string) {
+  const session = await checkSessionAction();
+  if (!session) {
+    return { success: false, error: "Unauthorized: Please log in as admin." };
+  }
+  const { sendTestAdminBookingEmail } = await import("@/lib/email");
+  return sendTestAdminBookingEmail(toEmail);
+}
+
 export async function syncDistrictEmailsAction(lookbackDays = 14) {
   const session = await checkSessionAction();
   if (

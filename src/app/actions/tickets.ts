@@ -455,6 +455,141 @@ export async function sendTestAdminEmailAction(toEmail: string) {
   return sendTestAdminBookingEmail(toEmail);
 }
 
+export type TestWhatsAppTemplateKey =
+  | "booking_confirmation"
+  | "payment_link"
+  | "advance_reminder"
+  | "admin_upcoming_reminder"
+  | "otp";
+
+export async function sendTestWhatsAppTemplateAction(
+  rawPhone: string,
+  templateKey: TestWhatsAppTemplateKey
+): Promise<{ success: boolean; label: string; error?: string }> {
+  const session = await checkSessionAction();
+  if (!session) {
+    return { success: false, label: templateKey, error: "Unauthorized: Please log in as admin." };
+  }
+
+  const digits = (rawPhone || "").replace(/\D/g, "");
+  const cleanPhone = digits.length >= 10 ? digits.slice(-10) : digits;
+  if (!cleanPhone || cleanPhone.length < 10) {
+    return { success: false, label: templateKey, error: "Please enter a valid 10-digit WhatsApp number." };
+  }
+
+  try {
+    if (templateKey === "booking_confirmation") {
+      const res = await sendBookingConfirmationWhatsApp({
+        orderId: "#PAID_FZ_TEST",
+        customerName: "Sample Guest",
+        customerPhone: cleanPhone,
+        totalAmount: 2950,
+        paymentStatus: "Paid",
+        items: [
+          {
+            ticketName: "VIP Participant",
+            quantity: 1,
+            date: "Dec 27",
+            timeSlot: "5PM-6PM",
+            itemTotal: 2360,
+            simulatorName: "Race Sim GT",
+            simulatorSlot: "6PM-6:30PM",
+          },
+          {
+            ticketName: "Visitor",
+            quantity: 1,
+            date: "Dec 27",
+            timeSlot: "5PM-6PM",
+            itemTotal: 590,
+          },
+        ],
+      });
+      return {
+        success: res.success,
+        label: "Booking Confirmation",
+        error: res.success ? undefined : (res.error || res.message),
+      };
+    }
+
+    const { sendPaymentLinkWhatsApp, sendAdminUpcomingReminderWhatsApp, sendOtpWhatsApp } = await import("@/lib/whatsapp");
+
+    if (templateKey === "payment_link") {
+      const res = await sendPaymentLinkWhatsApp({
+        customerName: "Sample Guest",
+        customerPhone: cleanPhone,
+        countryCode: "+91",
+        totalAmount: 1180,
+        paymentUrl: "https://havocrcfunzone.in/pay/test-preview",
+        brandName: "Havoc RC Fun Zone",
+        bookingDate: "Dec 27",
+        timeSlot: "5PM-6PM",
+        orderSummary: "1x Participant",
+        orderId: "#PAYDUE_FZ_TEST",
+      });
+      return {
+        success: res.success,
+        label: "Payment Link",
+        error: res.success ? undefined : (res.error || res.message),
+      };
+    }
+
+    if (templateKey === "advance_reminder") {
+      const res = await sendPaymentLinkWhatsApp({
+        customerName: "Sample Guest",
+        customerPhone: cleanPhone,
+        countryCode: "+91",
+        totalAmount: 1180,
+        paymentUrl: "https://havocrcfunzone.in/pay/test-preview",
+        brandName: "Havoc RC Fun Zone",
+        bookingDate: "Dec 27",
+        timeSlot: "5PM-6PM",
+        orderSummary: "1x Participant",
+        orderId: "#PAYDUE_FZ_TEST",
+        templateName: "havoc_advance_booking_reminder",
+        isReminder: true,
+      });
+      return {
+        success: res.success,
+        label: "Advance Reminder",
+        error: res.success ? undefined : (res.error || res.message),
+      };
+    }
+
+    if (templateKey === "admin_upcoming_reminder") {
+      const res = await sendAdminUpcomingReminderWhatsApp({
+        orderId: "#PAID_FZ_TEST",
+        customerName: "Sample Guest",
+        customerPhone: cleanPhone,
+        totalAmount: 2950,
+        paymentStatus: "Paid",
+        itemsSummary: "1x VIP Participant, 1x Visitor",
+        timeSlot: "5PM-6PM",
+        bookingDate: "Dec 27",
+        adminPhone: cleanPhone,
+        brandName: "Havoc RC Fun Zone",
+      });
+      return {
+        success: res.success,
+        label: "Admin 30m Upcoming Alert",
+        error: res.success ? undefined : (res.error || res.message),
+      };
+    }
+
+    if (templateKey === "otp") {
+      const res = await sendOtpWhatsApp(cleanPhone, "123456", session.username || "admin");
+      return {
+        success: res.success,
+        label: "OTP (desk_checkin_otp)",
+        error: res.success ? undefined : res.error,
+      };
+    }
+
+    return { success: false, label: templateKey, error: "Unknown template." };
+  } catch (err: any) {
+    return { success: false, label: templateKey, error: err?.message || "Failed to send test WhatsApp." };
+  }
+}
+
 export async function syncDistrictEmailsAction(lookbackDays = 14) {
   const session = await checkSessionAction();
   if (

@@ -52,7 +52,7 @@ import {
   AdminBookingAlertSettings
 } from "@/app/actions/payment-settings";
 import { getRecoveryContactsAction, saveRecoveryContactsAction } from "@/app/login/actions";
-import { sendTestAdminEmailAction } from "@/app/actions/tickets";
+import { sendTestAdminEmailAction, sendTestWhatsAppTemplateAction, type TestWhatsAppTemplateKey } from "@/app/actions/tickets";
 
 export default function SettingsPage() {
   // Password state
@@ -78,6 +78,11 @@ export default function SettingsPage() {
   const [testEmailAddress, setTestEmailAddress] = useState("");
   const [isSendingTestEmail, setIsSendingTestEmail] = useState(false);
   const [testEmailFeedback, setTestEmailFeedback] = useState<{ success: boolean; message: string } | null>(null);
+
+  // Test WhatsApp Templates state
+  const [testWaPhone, setTestWaPhone] = useState("");
+  const [sendingWaKey, setSendingWaKey] = useState<string | null>(null);
+  const [testWaResults, setTestWaResults] = useState<Array<{ key: string; label: string; success: boolean; error?: string }>>([]);
 
   useEffect(() => {
     getRecoveryContactsAction().then((res) => {
@@ -1325,6 +1330,121 @@ export default function SettingsPage() {
               }`}
             >
               {testEmailFeedback.message}
+            </div>
+          )}
+        </div>
+
+        {/* ========================================================================= */}
+        {/* 3a-2. TEST WHATSAPP TEMPLATES                                             */}
+        {/* ========================================================================= */}
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 sm:p-8">
+          <div className="flex items-center gap-3 border-b border-gray-100 pb-3 mb-4">
+            <MessageSquare className="w-5 h-5 text-emerald-600" />
+            <div>
+              <h3 className="text-lg font-bold text-gray-900">Send Test WhatsApp Messages</h3>
+              <p className="text-xs text-gray-500">
+                Enter a 10-digit WhatsApp number to test any active Interakt template individually or all at once.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center mb-4">
+            <input
+              type="tel"
+              inputMode="numeric"
+              value={testWaPhone}
+              onChange={(e) => setTestWaPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
+              placeholder="10-digit WhatsApp number (e.g. 9876543210)"
+              className="flex-1 px-4 py-2.5 text-sm font-mono border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+            />
+            <button
+              type="button"
+              disabled={sendingWaKey !== null || testWaPhone.length < 10}
+              onClick={async () => {
+                const keys: TestWhatsAppTemplateKey[] = [
+                  "booking_confirmation",
+                  "payment_link",
+                  "advance_reminder",
+                  "admin_upcoming_reminder",
+                  "otp",
+                ];
+                setSendingWaKey("all");
+                setTestWaResults([]);
+                const results: Array<{ key: string; label: string; success: boolean; error?: string }> = [];
+                for (const key of keys) {
+                  const res = await sendTestWhatsAppTemplateAction(testWaPhone, key);
+                  results.push({ key, label: res.label, success: res.success, error: res.error });
+                  setTestWaResults([...results]);
+                }
+                setSendingWaKey(null);
+              }}
+              className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition-all disabled:opacity-50 whitespace-nowrap cursor-pointer"
+            >
+              {sendingWaKey === "all" ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Sending All...</span>
+                </>
+              ) : (
+                <>
+                  <Send className="w-4 h-4" />
+                  <span>Send All (5)</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {([
+              { key: "booking_confirmation", label: "Booking Confirmation", desc: "havoc_booking_confirmation" },
+              { key: "payment_link", label: "Payment Link", desc: "havoc_payment_link" },
+              { key: "advance_reminder", label: "Advance Reminder", desc: "havoc_advance_booking_reminder" },
+              { key: "admin_upcoming_reminder", label: "Admin 30m Alert", desc: "havoc_admin_booking_reminder" },
+              { key: "otp", label: "OTP Message", desc: "desk_checkin_otp" },
+            ] as { key: TestWhatsAppTemplateKey; label: string; desc: string }[]).map((tpl) => (
+              <button
+                key={tpl.key}
+                type="button"
+                disabled={sendingWaKey !== null || testWaPhone.length < 10}
+                onClick={async () => {
+                  setSendingWaKey(tpl.key);
+                  const res = await sendTestWhatsAppTemplateAction(testWaPhone, tpl.key);
+                  setTestWaResults((prev) => [
+                    { key: tpl.key, label: res.label, success: res.success, error: res.error },
+                    ...prev.filter((r) => r.key !== tpl.key),
+                  ]);
+                  setSendingWaKey(null);
+                }}
+                className="p-3 rounded-xl border border-gray-200 bg-gray-50/70 hover:bg-emerald-50 hover:border-emerald-300 text-left transition-all disabled:opacity-50 cursor-pointer flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-gray-900 truncate">{tpl.label}</div>
+                  <div className="text-[10px] font-mono text-gray-500 truncate">{tpl.desc}</div>
+                </div>
+                {sendingWaKey === tpl.key ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-emerald-600 shrink-0" />
+                ) : (
+                  <Send className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                )}
+              </button>
+            ))}
+          </div>
+
+          {testWaResults.length > 0 && (
+            <div className="mt-4 space-y-1.5">
+              {testWaResults.map((r) => (
+                <div
+                  key={r.key}
+                  className={`px-3 py-2 rounded-xl text-xs font-bold border flex items-center justify-between gap-2 ${
+                    r.success
+                      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                      : "bg-red-50 text-red-700 border-red-200"
+                  }`}
+                >
+                  <span>{r.label}</span>
+                  <span className="font-mono text-[11px]">{r.success ? "Sent ✓" : (r.error || "Failed")}</span>
+                </div>
+              ))}
             </div>
           )}
         </div>

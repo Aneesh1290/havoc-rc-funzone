@@ -47,12 +47,14 @@ export async function POST(req: NextRequest) {
       return isBookingForToday(b.booking_date);
     });
 
-    // Exclude slots that have ALREADY been checked in / attended
+    // Exclude slots that are BOTH already checked in AND fully paid
     const pendingTodayBookings = allTodayBookings.filter((b) => {
       const isAlreadyCheckedIn =
         (b.fulfillment_status || "").toUpperCase() === "ATTENDED" ||
         (b.fulfillment_status || "").toLowerCase() === "fulfilled";
-      return !isAlreadyCheckedIn;
+      const isUnpaidOrPartial =
+        (b.payment_status || "").toLowerCase() !== "paid";
+      return !isAlreadyCheckedIn || isUnpaidOrPartial;
     });
 
     // If customer has bookings, but none are pending for today

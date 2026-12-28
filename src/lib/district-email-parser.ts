@@ -190,12 +190,30 @@ export function isLikelyDistrictEmail(subject: string, fromText: string, bodyTex
   const f = (fromText || "").toLowerCase();
   const b = (bodyText || "").toLowerCase();
 
-  if (f.includes("district.in") || b.includes("noreply@district.in") || b.includes("district.in")) {
-    if (s.includes("new purchase") || b.includes("you have a new purchase") || b.includes("your purchases are below")) {
-      return true;
-    }
+  const isDistrictSender =
+    f.includes("district.in") || b.includes("noreply@district.in") || b.includes("district.in");
+  const isPurchaseMail =
+    s.includes("new purchase") || b.includes("you have a new purchase") || b.includes("your purchases are below");
+
+  if (!isDistrictSender || !isPurchaseMail) {
+    return false;
   }
-  return false;
+
+  // Strictly ignore Havoc Sim Podium events (handled separately by Sim Podium)
+  const isFunZoneEvent =
+    b.includes("funzone") || b.includes("fun zone") || b.includes("miniature world");
+  const isSimPodiumEvent =
+    b.includes("sim podium") ||
+    b.includes("racing & flight simulators") ||
+    b.includes("racing &amp; flight simulators") ||
+    b.includes("flight simulators");
+
+  if (isSimPodiumEvent && !isFunZoneEvent) {
+    return false;
+  }
+
+  // Only accept emails belonging to Havoc RC Fun Zone
+  return isFunZoneEvent;
 }
 
 export function parseDistrictBookingEmail(params: {

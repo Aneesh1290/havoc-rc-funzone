@@ -185,6 +185,34 @@ export function matchDistrictTicket(rawName: string, tickets: TicketRow[]): Tick
   return sub;
 }
 
+export function extractDistrictEventName(bodyText: string): string {
+  if (!bodyText) return "";
+  // Decode minimal HTML breaks/tags so we can inspect just the "Event" line cleanly
+  const normalized = bodyText
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(tr|p|div|li|h\d)>/gi, "\n")
+    .replace(/<\/(td|th)>/gi, " | ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&nbsp;/gi, " ");
+
+  const lines = normalized
+    .split(/\r?\n/)
+    .map((l) => l.replace(/[ \t]+/g, " ").replace(/(\s*\|\s*)+/g, " | ").replace(/^\s*\|\s*|\s*\|\s*$/g, "").trim())
+    .filter(Boolean);
+
+  for (let i = 0; i < lines.length; i++) {
+    const mPipe = lines[i].match(/^Event\s*\|\s*(.+)$/i);
+    if (mPipe && mPipe[1].trim()) return mPipe[1].trim();
+    const mSpace = lines[i].match(/^Event\s+(.+)$/i);
+    if (mSpace && mSpace[1].trim() && !mSpace[1].startsWith(":")) return mSpace[1].trim();
+    if (lines[i].toLowerCase() === "event" && lines[i + 1]) {
+      return lines[i + 1].trim();
+    }
+  }
+  return "";
+}
+
 export function isLikelyDistrictEmail(subject: string, fromText: string, bodyText: string): boolean {
   const s = (subject || "").toLowerCase();
   const f = (fromText || "").toLowerCase();
@@ -199,21 +227,36 @@ export function isLikelyDistrictEmail(subject: string, fromText: string, bodyTex
     return false;
   }
 
-  // Strictly ignore Havoc Sim Podium events (handled separately by Sim Podium)
-  const isFunZoneEvent =
-    b.includes("funzone") || b.includes("fun zone") || b.includes("miniature world");
-  const isSimPodiumEvent =
-    b.includes("sim podium") ||
-    b.includes("racing & flight simulators") ||
-    b.includes("racing &amp; flight simulators") ||
-    b.includes("flight simulators");
-
-  if (isSimPodiumEvent && !isFunZoneEvent) {
+  // Primary check: inspect the exact "Event" row so venue addresses/footers mentioning Funzone never fool us
+  const eventName = extractDistrictEventName(bodyText).toLowerCase();
+  if (eventName) {
+    if (
+      eventName.includes("sim podium") ||
+      eventName.includes("racing & flight") ||
+      eventName.includes("flight simulator")
+    ) {
+      return false;
+    }
+    if (
+      eventName.includes("funzone") ||
+      eventName.includes("fun zone") ||
+      eventName.includes("miniature world")
+    ) {
+      return true;
+    }
     return false;
   }
 
-  // Only accept emails belonging to Havoc RC Fun Zone
-  return isFunZoneEvent;
+  // Fallback if Event header row couldn't be extracted: unconditionally reject Sim Podium
+  if (
+    b.includes("havoc sim podium") ||
+    b.includes("racing & flight simulators") ||
+    b.includes("racing &amp; flight simulators")
+  ) {
+    return false;
+  }
+
+  return b.includes("funzone") || b.includes("fun zone") || b.includes("miniature world");
 }
 
 export function parseDistrictBookingEmail(params: {

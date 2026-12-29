@@ -223,6 +223,21 @@ export async function syncDistrictBookingEmails(options?: {
             continue;
           }
 
+          // Extra safety net: if every parsed item is clearly a Sim Podium rig and none match an RC Fun Zone ticket, skip silently
+          const isSimRigName = (name: string) => {
+            const n = (name || "").toLowerCase();
+            return (
+              n.includes("race sim") ||
+              n.includes("flight sim") ||
+              n.includes("rc flying") ||
+              n.includes("playstation") ||
+              n.includes("ps5")
+            );
+          };
+          if (booking.items.every((it) => !it.ticketId && isSimRigName(it.rawName))) {
+            continue;
+          }
+
           if (isBookingCodeAlreadyImported(booking.bookingCode, messageId)) {
             result.skippedDuplicate += 1;
             logSyncAttempt({

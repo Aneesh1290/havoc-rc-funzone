@@ -7,6 +7,7 @@ import {
   fetchBookingsByOrderNumberAction,
   updateBookingStatusAction,
   updateBookingPaymentRefAction,
+  approveWaitingListOrderAction,
   updateBookingTagsAction,
   updateBookingWristbandNumberAction,
   cancelBookingAction,
@@ -114,6 +115,7 @@ export default function OrderDetailPage() {
 
   // Advance Payment Notification State
   const [isSendingAdvance, setIsSendingAdvance] = useState(false);
+  const [isApprovingWaiting, setIsApprovingWaiting] = useState(false);
   const [advanceStatusMsg, setAdvanceStatusMsg] = useState<{ type: "success" | "error"; text: string; paymentUrl?: string; waDirectUrl?: string } | null>(null);
 
   // Add Add-on / Activity State
@@ -1199,6 +1201,27 @@ export default function OrderDetailPage() {
               </span>
             )}
 
+            {/* Waiting List & Original District Slot badges */}
+            {(() => {
+              const allTags = `${booking.tags || ""} ${orderItems.map(i => i.tags || "").join(" ")}`;
+              const isWaiting = allTags.toUpperCase().includes("[WAITING LIST]");
+              const origMatch = allTags.match(/\[Original District Slot:\s*([^\]]+)\]/i);
+              return (
+                <>
+                  {isWaiting && (
+                    <span className="px-2.5 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-400 animate-pulse">
+                      ⏳ WAITING LIST
+                    </span>
+                  )}
+                  {origMatch && (
+                    <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-900 border border-amber-300">
+                      🕐 Original District Slot: {origMatch[1].trim()}
+                    </span>
+                  )}
+                </>
+              );
+            })()}
+
             {/* Fulfillment badge */}
             {isCanceled ? (
               <span className="px-2.5 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-red-50 text-red-600 border border-red-200">
@@ -1246,6 +1269,32 @@ export default function OrderDetailPage() {
 
         {/* Action Buttons - rendered based on permissions */}
         <div className="flex items-center gap-3">
+          {/* Approve Waiting List Booking Button */}
+          {canManageStatus && `${booking.tags || ""} ${orderItems.map(i => i.tags || "").join(" ")}`.toUpperCase().includes("[WAITING LIST]") && (
+            <button
+              type="button"
+              disabled={isApprovingWaiting}
+              onClick={async () => {
+                if (!confirm(`Approve booking ${orderCode}? This marks it confirmed (removes WAITING LIST) and sends customer email/WhatsApp.`)) return;
+                setIsApprovingWaiting(true);
+                try {
+                  const res = await approveWaitingListOrderAction(booking.id);
+                  if (res.success) {
+                    loadBooking();
+                  } else {
+                    alert(res.error || "Failed to approve booking.");
+                  }
+                } finally {
+                  setIsApprovingWaiting(false);
+                }
+              }}
+              className="px-4 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm flex items-center gap-1.5 shadow-md shadow-emerald-500/20 transition-all cursor-pointer disabled:opacity-60"
+            >
+              {isApprovingWaiting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4 stroke-[2.5]" />}
+              <span>Approve Booking</span>
+            </button>
+          )}
+
           {/* Late Check-in Quick Action Button for No Show arrivals */}
           {canManageStatus && isNoShow && (
             <button

@@ -274,35 +274,13 @@ export async function syncDistrictBookingEmails(options?: {
             };
           });
 
-          // If the requested date or slot is closed/blocked, hold in the Waiting Area for admin review
+          // If the requested date or slot is closed/blocked, create the order directly with WAITING LIST tag
+          // (same flow as Sim Podium) and hold customer confirmations until admin approves.
           const closureCheck = checkIfDistrictSlotClosed(
             booking.eventDate,
             booking.timeSlot,
             batchItems.map((b) => b.ticketId)
           );
-          if (closureCheck.closed) {
-            createDistrictWaitingBooking({
-              messageId,
-              bookingCode: booking.bookingCode,
-              customerName: booking.customerName,
-              customerEmail: booking.customerEmail,
-              customerPhone: booking.customerPhone,
-              eventDate: booking.eventDate,
-              timeSlot: booking.timeSlot,
-              totalAmount: booking.totalAmount,
-              itemsJson: JSON.stringify(batchItems),
-              reason: closureCheck.reason,
-            });
-            logSyncAttempt({
-              messageId,
-              bookingCode: booking.bookingCode,
-              subject,
-              status: "waiting",
-              rawError: closureCheck.reason,
-            });
-            result.queuedWaiting += 1;
-            continue;
-          }
 
           const created = addBatchBooking(
             batchItems,
@@ -323,11 +301,18 @@ export async function syncDistrictBookingEmails(options?: {
           const unmatchedNotes = booking.items
             .filter((it) => !it.ticketId)
             .map((it) => `${it.quantity}x ${it.rawName}`);
-          const tagStr =
-            unmatchedNotes.length > 0
-              ? `[District Zomato] [Verify item: ${unmatchedNotes.join(", ")}]`
-              : `[District Zomato]`;
-          updateOrderGroupTags(created.orderNumber, tagStr);
+          const tagParts = ["[District Zomato]"];
+          if (closureCheck.closed) {
+            tagParts.push("[WAITING LIST]");
+            tagParts.push(`[Original District Slot: ${booking.eventDate} ${booking.timeSlot}]`);
+            if (closureCheck.reason) {
+              tagParts.push(`[Closed: ${closureCheck.reason}]`);
+            }
+          }
+          if (unmatchedNotes.length > 0) {
+            tagParts.push(`[Verify item: ${unmatchedNotes.join(", ")}]`);
+          }
+          updateOrderGroupTags(created.orderNumber, tagParts.join(" "));
 
           const orderCode = `#PAID_FZ_${created.orderNumber}`;
           logSyncAttempt({
@@ -335,8 +320,20 @@ export async function syncDistrictBookingEmails(options?: {
             bookingCode: booking.bookingCode,
             orderNumber: created.orderNumber,
             subject,
-            status: "imported",
+            status: closureCheck.closed ? "waiting" : "imported",
+            rawError: closureCheck.closed ? closureCheck.reason : null,
           });
+
+          if (closureCheck.closed) {
+            result.queuedWaiting += 1;
+            result.importedOrders.push({
+              bookingCode: booking.bookingCode,
+              orderCode,
+              customerName: `${booking.customerName} [WAITING LIST]`,
+              totalAmount: booking.totalAmount,
+            });
+            continue;
+          }
 
           // Send same confirmation Email & WhatsApp alerts as normal website bookings
           const notifyItems = batchItems.map((bi) => {

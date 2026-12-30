@@ -3376,6 +3376,44 @@ export function updateDistrictWaitingBookingStatus(
     .run(status, orderNumber ?? null, id);
 }
 
+// Auto-convert any legacy pending district_waiting_bookings rows into real bookings tagged [WAITING LIST]
+try {
+  const pendingLegacy = db
+    .prepare("SELECT * FROM district_waiting_bookings WHERE status = 'pending'")
+    .all() as DistrictWaitingBookingRow[];
+  for (const w of pendingLegacy) {
+    const existingByCode = db
+      .prepare('SELECT id FROM bookings WHERE payment_ref LIKE ? LIMIT 1')
+      .get(`%${w.booking_code}%`);
+    if (existingByCode) {
+      updateDistrictWaitingBookingStatus(w.id, 'approved');
+      continue;
+    }
+    const items = JSON.parse(w.items_json || '[]') as any[];
+    if (items.length === 0) continue;
+    const created = addBatchBooking(
+      items.map((it) => ({
+        ticketId: Number(it.ticketId),
+        date: w.event_date,
+        timeSlot: w.time_slot,
+        quantity: Math.max(1, Number(it.quantity) || 1),
+        itemTotal: Number(it.itemTotal) || 0,
+      })),
+      w.customer_name,
+      w.customer_email || '',
+      w.customer_phone || '',
+      null,
+      'Paid'
+    );
+    if (created) {
+      updateOrderGroupStatus(created.orderNumber, 'Paid', undefined, `DISTRICT ZOMATO: ${w.booking_code}`);
+      const tagStr = `[District Zomato] [WAITING LIST] [Original District Slot: ${w.event_date} ${w.time_slot}]${w.reason ? ` [Closed: ${w.reason}]` : ''}`;
+      updateOrderGroupTags(created.orderNumber, tagStr);
+      updateDistrictWaitingBookingStatus(w.id, 'approved', created.orderNumber);
+    }
+  }
+} catch {}
+
 export function blockSlotOrDate(bookingDate: string, timeSlot: string, reason?: string, ticketId?: number | null) {
   // If ticketId is specified, check for existing entry with same date, slot, and ticketId
   const tid = ticketId && ticketId > 0 ? ticketId : null;

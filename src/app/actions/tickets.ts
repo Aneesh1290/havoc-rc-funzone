@@ -752,6 +752,74 @@ export async function approveDistrictWaitingBookingAction(
   }
 }
 
+export async function approveWaitingListOrderAction(bookingId: number) {
+  const session = await checkSessionAction();
+  if (
+    !session ||
+    (!hasUserPermission(session, "bookings:status") &&
+      !hasUserPermission(session, "bookings:payment") &&
+      !hasUserPermission(session, "bookings:checkin"))
+  ) {
+    return { success: false, error: "Access denied: Admin or desk staff permission required." };
+  }
+
+  const booking = getBookingById(bookingId) as any;
+  if (!booking) {
+    return { success: false, error: "Booking not found." };
+  }
+
+  const orderNum = booking.order_number || booking.id;
+  const rows = getBookingsByOrderNumber(orderNum) as any[];
+  const currentTags = String(booking.tags || "");
+  const updatedTags = `${currentTags.replace(/\s*\[WAITING LIST\]\s*/gi, " ").trim()} [Approved]`.trim();
+  updateOrderGroupTags(orderNum, updatedTags);
+
+  const orderCode = formatOrderNumber(orderNum, booking.order_prefix || "PAID", booking.payment_status);
+  const allTickets = getTickets();
+  const notifyItems = rows.map((r) => {
+    const tObj = allTickets.find((t) => t.id === r.ticket_id);
+    return {
+      ticketName: tObj?.name || r.ticket_name || "RC Fun Zone Pass",
+      quantity: r.quantity || 1,
+      date: r.booking_date,
+      timeSlot: r.time_slot,
+      itemTotal: Number(r.total_amount || 0),
+    };
+  });
+  const totalAmount = rows.reduce((s, r) => s + Number(r.total_amount || 0), 0);
+
+  if (booking.customer_email) {
+    sendBookingConfirmationEmail({
+      orderId: orderCode,
+      customerName: booking.customer_name,
+      customerEmail: booking.customer_email,
+      customerPhone: booking.customer_phone || "",
+      totalAmount,
+      paymentStatus: booking.payment_status || "Paid",
+      source: (booking.payment_ref || "").toUpperCase().includes("DISTRICT") ? "District Zomato" : undefined,
+      paymentRef: booking.payment_ref || undefined,
+      orderUrl: `https://havocrcfunzone.in/admin/bookings/${booking.id}`,
+      items: notifyItems,
+    }).catch((err) => console.error("[Approve Waiting List] Email error:", err));
+  }
+
+  if (booking.customer_phone) {
+    sendBookingConfirmationWhatsApp({
+      orderId: orderCode,
+      customerName: booking.customer_name,
+      customerPhone: booking.customer_phone,
+      totalAmount,
+      paymentStatus: booking.payment_status || "Paid",
+      items: notifyItems,
+    }).catch((err) => console.error("[Approve Waiting List] WA error:", err));
+  }
+
+  revalidatePath("/admin/bookings");
+  revalidatePath(`/admin/bookings/${booking.id}`);
+  revalidatePath("/admin");
+  return { success: true, orderCode };
+}
+
 export async function dismissDistrictWaitingBookingAction(waitingId: number) {
   const session = await checkSessionAction();
   if (

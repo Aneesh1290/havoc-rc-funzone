@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useMemo } from "react";
 import { Filter, Search, ChevronDown, CheckSquare, Square, Download, Trash2, AlertTriangle, Loader2, FileSpreadsheet, ShieldCheck, TrendingUp, Building2, BellRing, Banknote, RotateCcw, Link as LinkIcon, Send } from "lucide-react";
-import { fetchAllBookingsAction, deleteBookingsAction, fetchTimeSlotsAction, fetchTicketsAction, fetchCouponsAction, checkAndMarkNoShowBookingsAction, fetchDistrictWaitingBookingsAction, approveDistrictWaitingBookingAction, dismissDistrictWaitingBookingAction } from "@/app/actions/tickets";
+import { fetchAllBookingsAction, deleteBookingsAction, fetchTimeSlotsAction, fetchTicketsAction, fetchCouponsAction, checkAndMarkNoShowBookingsAction, approveWaitingListOrderAction } from "@/app/actions/tickets";
 import { formatOrderNumber, formatDateTime } from "@/lib/order-utils";
 import { getSlotWristbandColor, getWristbandBadgeStyle } from "@/lib/slotColors";
 import { generateBookingsExcelReport } from "@/lib/exportBookingsReport";
@@ -358,56 +358,31 @@ export default function BookingsPage() {
   const [filterProduct, setFilterProduct] = useState<string>("ALL");
   const [filterPaymentStatuses, setFilterPaymentStatuses] = useState<string[]>([]);
   const [sourceTab, setSourceTab] = useState<"all" | "district" | "waiting">("all");
-  const [waitingBookings, setWaitingBookings] = useState<any[]>([]);
-  const [waitingEdits, setWaitingEdits] = useState<Record<number, { date: string; slot: string }>>({});
-  const [processingWaitingId, setProcessingWaitingId] = useState<number | null>(null);
+  const [approvingWaitingOrderId, setApprovingWaitingOrderId] = useState<number | null>(null);
 
-  const loadWaitingBookings = async () => {
-    try {
-      const list = await fetchDistrictWaitingBookingsAction();
-      setWaitingBookings(list || []);
-    } catch {}
-  };
+  const isWaitingListOrder = (order: GroupedOrder) =>
+    (order.tags || "").toUpperCase().includes("[WAITING LIST]");
 
-  useEffect(() => {
-    loadWaitingBookings();
-  }, []);
-
-  const handleApproveWaiting = async (w: any) => {
-    const edited = waitingEdits[w.id];
-    const targetDate = edited?.date || w.event_date;
-    const targetSlot = edited?.slot || w.time_slot;
-    if (!confirm(`Approve District booking ${w.booking_code} for ${w.customer_name} on ${targetDate} (${targetSlot})? This will create a PAID order and send customer confirmations.`)) {
+  const handleApproveWaitingOrder = async (e: React.MouseEvent, order: GroupedOrder) => {
+    e.stopPropagation();
+    if (
+      !confirm(
+        `Approve waiting-list order ${order.orderCode} for ${order.customer_name}? This will remove the WAITING LIST badge and send customer confirmation.`
+      )
+    ) {
       return;
     }
-    setProcessingWaitingId(w.id);
+    setApprovingWaitingOrderId(order.primaryId);
     try {
-      const res = await approveDistrictWaitingBookingAction(w.id, targetDate, targetSlot);
+      const res = await approveWaitingListOrderAction(order.primaryId);
       if (res.success) {
-        alert(`Approved! Created ${res.orderCode} for ${w.customer_name}.`);
-        await Promise.all([loadWaitingBookings(), loadBookings()]);
+        alert(`Approved! ${order.orderCode} is now confirmed.`);
+        loadBookings();
       } else {
-        alert(res.error || "Failed to approve waiting booking.");
+        alert(res.error || "Failed to approve order.");
       }
     } finally {
-      setProcessingWaitingId(null);
-    }
-  };
-
-  const handleDismissWaiting = async (w: any) => {
-    if (!confirm(`Dismiss District booking ${w.booking_code} (${w.customer_name})? Use this only if refunded/cancelled on District.`)) {
-      return;
-    }
-    setProcessingWaitingId(w.id);
-    try {
-      const res = await dismissDistrictWaitingBookingAction(w.id);
-      if (res.success) {
-        await loadWaitingBookings();
-      } else {
-        alert(res.error || "Failed to dismiss.");
-      }
-    } finally {
-      setProcessingWaitingId(null);
+      setApprovingWaitingOrderId(null);
     }
   };
 
@@ -455,10 +430,12 @@ export default function BookingsPage() {
   // Distinct ticket product names available in current bookings
   const distinctProducts = Array.from(new Set(bookings.map(b => b.ticket_name).filter(Boolean)));
   const districtOrderCount = groupedOrders.filter(isDistrictOrder).length;
+  const waitingListCount = groupedOrders.filter(isWaitingListOrder).length;
 
   // Filter grouped orders
   const filteredOrders = groupedOrders.filter((order) => {
     if (sourceTab === "district" && !isDistrictOrder(order)) return false;
+    if (sourceTab === "waiting" && !isWaitingListOrder(order)) return false;
 
     const q = searchQuery.toLowerCase();
     const orderNum = order.orderCode.toLowerCase();
@@ -1170,12 +1147,12 @@ export default function BookingsPage() {
               className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer border ${
                 sourceTab === "waiting"
                   ? "bg-amber-600 text-white border-amber-600 shadow-sm shadow-amber-600/20"
-                  : waitingBookings.length > 0
+                  : waitingListCount > 0
                   ? "bg-amber-100 text-amber-900 border-amber-400 hover:bg-amber-200 animate-pulse"
                   : "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100"
               }`}
             >
-              Waiting Area ({waitingBookings.length})
+              ⏳ Waiting List ({waitingListCount})
             </button>
           </div>
 
@@ -1208,132 +1185,6 @@ export default function BookingsPage() {
           </div>
         </div>
 
-        {sourceTab === "waiting" ? (
-          <div className="p-5 space-y-4">
-            {waitingBookings.length === 0 ? (
-              <div className="text-center py-12 text-gray-500">
-                <p className="font-bold text-gray-700 text-sm">No District bookings in the Waiting Area</p>
-                <p className="text-xs mt-1">
-                  If a District Zomato booking arrives for a closed date or blocked slot, it will wait here for your approval.
-                </p>
-              </div>
-            ) : (
-              waitingBookings.map((w) => {
-                let parsedItems: any[] = [];
-                try {
-                  parsedItems = JSON.parse(w.items_json || "[]");
-                } catch {}
-                const edit = waitingEdits[w.id] || { date: w.event_date, slot: w.time_slot };
-                const isBusy = processingWaitingId === w.id;
-                return (
-                  <div
-                    key={w.id}
-                    className="p-4 rounded-2xl border-2 border-amber-300 bg-amber-50/40 space-y-3"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-purple-100 text-purple-800 border border-purple-200">
-                            DISTRICT ZOMATO
-                          </span>
-                          <span className="font-mono font-black text-xs bg-white px-2 py-0.5 rounded border border-purple-300 text-purple-900">
-                            {w.booking_code}
-                          </span>
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-red-100 text-red-800 border border-red-200">
-                            {w.reason || "Date/Slot Closed"}
-                          </span>
-                        </div>
-                        <div className="text-sm font-black text-gray-900">
-                          {w.customer_name}{" "}
-                          <span className="text-xs font-medium text-gray-500">
-                            • {w.customer_phone || "No phone"} {w.customer_email ? `• ${w.customer_email}` : ""}
-                          </span>
-                        </div>
-                        <div className="text-xs text-gray-700">
-                          {parsedItems.map((it, idx) => (
-                            <span key={idx} className="inline-block mr-3 font-semibold">
-                              {it.quantity}× {it.ticketName || `Ticket #${it.ticketId}`} (₹{it.itemTotal})
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <div className="text-lg font-black font-mono text-gray-900">
-                          ₹{Number(w.total_amount || 0).toFixed(2)}
-                        </div>
-                        <div className="text-[10px] font-bold text-emerald-700 uppercase">Paid on District</div>
-                      </div>
-                    </div>
-
-                    <div className="pt-3 border-t border-amber-200 flex flex-wrap items-end justify-between gap-3">
-                      <div className="flex flex-wrap items-end gap-2">
-                        <div>
-                          <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">
-                            Assign Date
-                          </label>
-                          <input
-                            type="date"
-                            value={edit.date}
-                            onChange={(e) =>
-                              setWaitingEdits((prev) => ({
-                                ...prev,
-                                [w.id]: { ...edit, date: e.target.value },
-                              }))
-                            }
-                            className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-gray-300 rounded-xl"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">
-                            Assign Slot
-                          </label>
-                          <select
-                            value={edit.slot}
-                            onChange={(e) =>
-                              setWaitingEdits((prev) => ({
-                                ...prev,
-                                [w.id]: { ...edit, slot: e.target.value },
-                              }))
-                            }
-                            className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-gray-300 rounded-xl"
-                          >
-                            <option value={w.time_slot}>{w.time_slot} (Requested)</option>
-                            {timeSlots
-                              .filter((s) => s.label !== w.time_slot)
-                              .map((s) => (
-                                <option key={s.id} value={s.label}>
-                                  {s.label}
-                                </option>
-                              ))}
-                          </select>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => handleDismissWaiting(w)}
-                          className="px-3.5 py-2 rounded-xl text-xs font-bold bg-white border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50 cursor-pointer"
-                        >
-                          Dismiss
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => handleApproveWaiting(w)}
-                          className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm disabled:opacity-50 cursor-pointer"
-                        >
-                          {isBusy ? "Processing..." : "Approve & Create Booking"}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-sm">
             {/* Table Header matching exact column layout */}
@@ -1424,6 +1275,21 @@ export default function BookingsPage() {
                                 </span>
                               );
                             })()}
+                          </div>
+                        )}
+                        {isWaitingListOrder(order) && (
+                          <div className="mt-1 flex items-center gap-1 flex-wrap">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-400 shadow-2xs">
+                              ⏳ WAITING LIST
+                            </span>
+                            <button
+                              type="button"
+                              disabled={approvingWaitingOrderId === order.primaryId}
+                              onClick={(e) => handleApproveWaitingOrder(e, order)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:opacity-50"
+                            >
+                              {approvingWaitingOrderId === order.primaryId ? "..." : "✓ Approve"}
+                            </button>
                           </div>
                         )}
                         {order.organization_name && (
@@ -1634,7 +1500,6 @@ export default function BookingsPage() {
             </tbody>
           </table>
         </div>
-        )}
       </div>
     </div>
   );

@@ -680,7 +680,15 @@ export async function approveDistrictWaitingBookingAction(
 
     const paymentRef = `DISTRICT ZOMATO: ${waiting.booking_code}`;
     updateOrderGroupStatus(created.orderNumber, "Paid", undefined, paymentRef);
-    updateOrderGroupTags(created.orderNumber, "[District Zomato] [Approved from Waiting Area]");
+
+    const origDate = (waiting.event_date || "").trim();
+    const origSlot = (waiting.time_slot || "").trim();
+    const slotChanged = finalDate !== origDate || finalSlot !== origSlot;
+    const tagStr = slotChanged
+      ? `[District Zomato] [Approved from Waiting Area] [Original District Slot: ${origDate} ${origSlot} → Allotted: ${finalDate} ${finalSlot}]`
+      : `[District Zomato] [Approved from Waiting Area] [Original District Slot: ${origDate} ${origSlot}]`;
+
+    updateOrderGroupTags(created.orderNumber, tagStr);
     updateDistrictWaitingBookingStatus(waitingId, "approved", created.orderNumber);
 
     const orderCode = formatOrderNumber(created.orderNumber, "PAID", "Paid");

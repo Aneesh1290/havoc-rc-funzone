@@ -3,6 +3,8 @@ import { simpleParser } from "mailparser";
 import {
   db,
   addBatchBooking,
+  checkIfDistrictSlotClosed,
+  createDistrictWaitingBooking,
   getTickets,
   getTimeSlots,
   getSiteSetting,
@@ -26,6 +28,7 @@ export interface DistrictSyncResult {
   error?: string;
   scanned: number;
   imported: number;
+  queuedWaiting: number;
   skippedDuplicate: number;
   failed: number;
   importedOrders: Array<{
@@ -42,7 +45,7 @@ function logSyncAttempt(entry: {
   bookingCode?: string | null;
   orderNumber?: number | null;
   subject?: string | null;
-  status: "imported" | "duplicate" | "failed";
+  status: "imported" | "waiting" | "duplicate" | "failed";
   rawError?: string | null;
 }) {
   try {
@@ -73,9 +76,14 @@ function isBookingCodeAlreadyImported(bookingCode: string, messageId?: string | 
 
   if (bookingCode) {
     const byLog = db
-      .prepare("SELECT id FROM district_email_sync_log WHERE booking_code = ? AND status = 'imported' LIMIT 1")
+      .prepare("SELECT id FROM district_email_sync_log WHERE booking_code = ? AND status IN ('imported', 'waiting') LIMIT 1")
       .get(bookingCode);
     if (byLog) return true;
+
+    const byWaiting = db
+      .prepare("SELECT id FROM district_waiting_bookings WHERE booking_code = ? LIMIT 1")
+      .get(bookingCode);
+    if (byWaiting) return true;
 
     const byRef = db
       .prepare("SELECT id FROM bookings WHERE payment_ref LIKE ? LIMIT 1")
@@ -102,6 +110,7 @@ export async function syncDistrictBookingEmails(options?: {
         "District IMAP credentials are not configured. Set DISTRICT_IMAP_HOST, DISTRICT_IMAP_USER, and DISTRICT_IMAP_PASS in Render environment variables.",
       scanned: 0,
       imported: 0,
+      queuedWaiting: 0,
       skippedDuplicate: 0,
       failed: 0,
       importedOrders: [],
@@ -125,6 +134,7 @@ export async function syncDistrictBookingEmails(options?: {
     configured: true,
     scanned: 0,
     imported: 0,
+    queuedWaiting: 0,
     skippedDuplicate: 0,
     failed: 0,
     importedOrders: [],
@@ -256,12 +266,43 @@ export async function syncDistrictBookingEmails(options?: {
             }
             return {
               ticketId,
+              ticketName: item.matchedTicketName || item.rawName,
               date: booking.eventDate,
               timeSlot: booking.timeSlot,
               quantity: item.quantity,
               itemTotal: item.amount,
             };
           });
+
+          // If the requested date or slot is closed/blocked, hold in the Waiting Area for admin review
+          const closureCheck = checkIfDistrictSlotClosed(
+            booking.eventDate,
+            booking.timeSlot,
+            batchItems.map((b) => b.ticketId)
+          );
+          if (closureCheck.closed) {
+            createDistrictWaitingBooking({
+              messageId,
+              bookingCode: booking.bookingCode,
+              customerName: booking.customerName,
+              customerEmail: booking.customerEmail,
+              customerPhone: booking.customerPhone,
+              eventDate: booking.eventDate,
+              timeSlot: booking.timeSlot,
+              totalAmount: booking.totalAmount,
+              itemsJson: JSON.stringify(batchItems),
+              reason: closureCheck.reason,
+            });
+            logSyncAttempt({
+              messageId,
+              bookingCode: booking.bookingCode,
+              subject,
+              status: "waiting",
+              rawError: closureCheck.reason,
+            });
+            result.queuedWaiting += 1;
+            continue;
+          }
 
           const created = addBatchBooking(
             batchItems,

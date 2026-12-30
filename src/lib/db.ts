@@ -366,6 +366,25 @@ export function initDB() {
       );
       CREATE INDEX IF NOT EXISTS idx_district_sync_code ON district_email_sync_log(booking_code);
       CREATE INDEX IF NOT EXISTS idx_district_sync_msgid ON district_email_sync_log(message_id);
+
+      CREATE TABLE IF NOT EXISTS district_waiting_bookings (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        message_id TEXT,
+        booking_code TEXT,
+        customer_name TEXT,
+        customer_email TEXT,
+        customer_phone TEXT,
+        event_date TEXT,
+        time_slot TEXT,
+        total_amount REAL DEFAULT 0,
+        items_json TEXT NOT NULL,
+        reason TEXT,
+        status TEXT NOT NULL DEFAULT 'pending',
+        order_number INTEGER,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_district_waiting_status ON district_waiting_bookings(status);
+      CREATE INDEX IF NOT EXISTS idx_district_waiting_code ON district_waiting_bookings(booking_code);
     `);
   } catch (e) {}
   try {
@@ -3228,6 +3247,133 @@ export function isDateOrSlotBlocked(date: string, timeSlot?: string, ticketId?: 
     `).get(...variants, ticketId || null, ticketId || null) as { count: number };
     return res.count > 0;
   }
+}
+
+export interface DistrictWaitingBookingRow {
+  id: number;
+  message_id?: string | null;
+  booking_code: string;
+  customer_name: string;
+  customer_email?: string | null;
+  customer_phone?: string | null;
+  event_date: string;
+  time_slot: string;
+  total_amount: number;
+  items_json: string;
+  reason?: string | null;
+  status: 'pending' | 'approved' | 'dismissed';
+  order_number?: number | null;
+  created_at: string;
+}
+
+export function checkIfDistrictSlotClosed(
+  eventDate: string,
+  timeSlot: string,
+  ticketIds: number[] = []
+): { closed: boolean; reason: string } {
+  // 1. Check Monday closure setting
+  const mondayOpen = getSiteSetting('monday_open', '0') === '1';
+  if (!mondayOpen && eventDate) {
+    const parsed = new Date(`${eventDate}T12:00:00`);
+    if (!isNaN(parsed.getTime()) && parsed.getDay() === 1) {
+      return { closed: true, reason: 'Bookings closed on Monday' };
+    }
+  }
+
+  // 2. Check global ALL_DAY or slot block
+  if (isDateOrSlotBlocked(eventDate, timeSlot)) {
+    const rows = getBlockedSlotsForDate(eventDate);
+    const hit = rows.find(
+      (r) =>
+        (r.time_slot === 'ALL_DAY' || r.time_slot === timeSlot.trim()) &&
+        !r.ticket_id
+    );
+    const detail = hit?.reason ? `: ${hit.reason}` : '';
+    return {
+      closed: true,
+      reason: hit?.time_slot === 'ALL_DAY'
+        ? `Date blocked (${eventDate})${detail}`
+        : `Slot ${timeSlot} blocked${detail}`,
+    };
+  }
+
+  // 3. Check ticket-specific block
+  for (const tid of ticketIds) {
+    if (isDateOrSlotBlocked(eventDate, timeSlot, tid)) {
+      const rows = getBlockedSlotsForDate(eventDate);
+      const hit = rows.find(
+        (r) =>
+          (r.time_slot === 'ALL_DAY' || r.time_slot === timeSlot.trim()) &&
+          r.ticket_id === tid
+      );
+      const detail = hit?.reason ? `: ${hit.reason}` : '';
+      return {
+        closed: true,
+        reason: `Pass blocked for ${eventDate} (${timeSlot})${detail}`,
+      };
+    }
+  }
+
+  return { closed: false, reason: '' };
+}
+
+export function createDistrictWaitingBooking(data: {
+  messageId?: string | null;
+  bookingCode: string;
+  customerName: string;
+  customerEmail?: string | null;
+  customerPhone?: string | null;
+  eventDate: string;
+  timeSlot: string;
+  totalAmount: number;
+  itemsJson: string;
+  reason?: string | null;
+}) {
+  return db.prepare(`
+    INSERT INTO district_waiting_bookings (
+      message_id, booking_code, customer_name, customer_email, customer_phone,
+      event_date, time_slot, total_amount, items_json, reason, status, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+  `).run(
+    data.messageId || null,
+    data.bookingCode,
+    data.customerName,
+    data.customerEmail || null,
+    data.customerPhone || null,
+    data.eventDate,
+    data.timeSlot,
+    data.totalAmount,
+    data.itemsJson,
+    data.reason || null,
+    new Date().toISOString()
+  );
+}
+
+export function getDistrictWaitingBookings(status?: 'pending' | 'approved' | 'dismissed'): DistrictWaitingBookingRow[] {
+  if (status) {
+    return db
+      .prepare('SELECT * FROM district_waiting_bookings WHERE status = ? ORDER BY id DESC')
+      .all(status) as DistrictWaitingBookingRow[];
+  }
+  return db
+    .prepare('SELECT * FROM district_waiting_bookings ORDER BY id DESC')
+    .all() as DistrictWaitingBookingRow[];
+}
+
+export function getDistrictWaitingBookingById(id: number): DistrictWaitingBookingRow | undefined {
+  return db
+    .prepare('SELECT * FROM district_waiting_bookings WHERE id = ?')
+    .get(id) as DistrictWaitingBookingRow | undefined;
+}
+
+export function updateDistrictWaitingBookingStatus(
+  id: number,
+  status: 'pending' | 'approved' | 'dismissed',
+  orderNumber?: number | null
+) {
+  return db
+    .prepare('UPDATE district_waiting_bookings SET status = ?, order_number = COALESCE(?, order_number) WHERE id = ?')
+    .run(status, orderNumber ?? null, id);
 }
 
 export function blockSlotOrDate(bookingDate: string, timeSlot: string, reason?: string, ticketId?: number | null) {

@@ -33,6 +33,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           `District Email Sync Complete`,
           `• Emails scanned: ${res.scanned}`,
           `• New bookings imported: ${res.imported}`,
+          `• Held in Waiting Area (closed): ${(res as any).queuedWaiting || 0}`,
           `• Already synced (skipped): ${res.skippedDuplicate}`,
           `• Failed to parse: ${res.failed}`,
         ];
@@ -46,7 +47,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           lines.push("", "Errors:", ...res.errors.slice(0, 3));
         }
         alert(lines.join("\n"));
-        if (res.imported > 0) {
+        if (res.imported > 0 || ((res as any).queuedWaiting || 0) > 0) {
           window.location.reload();
         }
       }

@@ -604,6 +604,7 @@ export async function syncDistrictEmailsAction(lookbackDays = 14) {
       error: "Access denied: Admin or desk staff permission required.",
       scanned: 0,
       imported: 0,
+      queuedWaiting: 0,
       skippedDuplicate: 0,
       failed: 0,
       importedOrders: [],
@@ -613,11 +614,151 @@ export async function syncDistrictEmailsAction(lookbackDays = 14) {
 
   const { syncDistrictBookingEmails } = await import("@/lib/district-email-sync");
   const res = await syncDistrictBookingEmails({ lookbackDays });
-  if (res.imported > 0) {
+  if (res.imported > 0 || res.queuedWaiting > 0) {
     revalidatePath("/admin/bookings");
     revalidatePath("/admin");
   }
   return res;
+}
+
+export async function fetchDistrictWaitingBookingsAction() {
+  const session = await checkSessionAction();
+  if (!session) return [];
+  const { getDistrictWaitingBookings } = await import("@/lib/db");
+  return getDistrictWaitingBookings("pending");
+}
+
+export async function approveDistrictWaitingBookingAction(
+  waitingId: number,
+  overrideDate?: string,
+  overrideSlot?: string
+) {
+  const session = await checkSessionAction();
+  if (
+    !session ||
+    (!hasUserPermission(session, "bookings:status") &&
+      !hasUserPermission(session, "bookings:payment") &&
+      !hasUserPermission(session, "bookings:checkin"))
+  ) {
+    return { success: false, error: "Access denied: Admin or desk staff permission required." };
+  }
+
+  const { getDistrictWaitingBookingById, updateDistrictWaitingBookingStatus } = await import("@/lib/db");
+  const waiting = getDistrictWaitingBookingById(waitingId);
+  if (!waiting) {
+    return { success: false, error: "Waiting booking not found." };
+  }
+  if (waiting.status !== "pending") {
+    return { success: false, error: `This waiting booking is already ${waiting.status}.` };
+  }
+
+  try {
+    const parsedItems = JSON.parse(waiting.items_json || "[]") as any[];
+    const finalDate = (overrideDate || waiting.event_date || "").trim();
+    const finalSlot = (overrideSlot || waiting.time_slot || "").trim();
+
+    const batchItems: BatchBookingItem[] = parsedItems.map((it) => ({
+      ticketId: Number(it.ticketId),
+      date: finalDate,
+      timeSlot: finalSlot,
+      quantity: Math.max(1, Number(it.quantity) || 1),
+      itemTotal: Number(it.itemTotal) || 0,
+    }));
+
+    const created = addBatchBooking(
+      batchItems,
+      waiting.customer_name,
+      waiting.customer_email || "",
+      waiting.customer_phone || "",
+      null,
+      "Paid"
+    );
+
+    if (!created) {
+      return { success: false, error: "Failed to create booking." };
+    }
+
+    const paymentRef = `DISTRICT ZOMATO: ${waiting.booking_code}`;
+    updateOrderGroupStatus(created.orderNumber, "Paid", undefined, paymentRef);
+    updateOrderGroupTags(created.orderNumber, "[District Zomato] [Approved from Waiting Area]");
+    updateDistrictWaitingBookingStatus(waitingId, "approved", created.orderNumber);
+
+    const orderCode = formatOrderNumber(created.orderNumber, "PAID", "Paid");
+    const allTickets = getTickets();
+    const notifyItems = batchItems.map((bi) => {
+      const tObj = allTickets.find((t) => t.id === bi.ticketId);
+      return {
+        ticketName: tObj?.name || "RC Fun Zone Pass",
+        quantity: bi.quantity,
+        date: bi.date,
+        timeSlot: bi.timeSlot,
+        itemTotal: bi.itemTotal,
+      };
+    });
+
+    if (waiting.customer_email) {
+      sendBookingConfirmationEmail({
+        orderId: orderCode,
+        customerName: waiting.customer_name,
+        customerEmail: waiting.customer_email,
+        customerPhone: waiting.customer_phone || "",
+        totalAmount: waiting.total_amount,
+        paymentStatus: "Paid",
+        source: "District Zomato",
+        paymentRef,
+        orderUrl: `https://havocrcfunzone.in/admin/bookings/${created.primaryId}`,
+        items: notifyItems,
+      }).catch((err) => console.error("[District Waiting Approve] Email error:", err));
+    }
+
+    if (waiting.customer_phone) {
+      sendBookingConfirmationWhatsApp({
+        orderId: orderCode,
+        customerName: waiting.customer_name,
+        customerPhone: waiting.customer_phone,
+        totalAmount: waiting.total_amount,
+        paymentStatus: "Paid",
+        items: notifyItems,
+      }).catch((err) => console.error("[District Waiting Approve] WhatsApp error:", err));
+
+      notifyAdminsBookingWhatsApp({
+        orderId: orderCode,
+        customerName: waiting.customer_name,
+        customerPhone: waiting.customer_phone,
+        totalAmount: waiting.total_amount,
+        paymentStatus: "Paid",
+        items: notifyItems,
+      }).catch((err) => console.error("[District Waiting Approve] Admin WA error:", err));
+    }
+
+    revalidatePath("/admin/bookings");
+    revalidatePath("/admin");
+
+    return {
+      success: true,
+      orderCode,
+      primaryId: created.primaryId,
+    };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Failed to approve waiting booking." };
+  }
+}
+
+export async function dismissDistrictWaitingBookingAction(waitingId: number) {
+  const session = await checkSessionAction();
+  if (
+    !session ||
+    (!hasUserPermission(session, "bookings:status") &&
+      !hasUserPermission(session, "bookings:payment") &&
+      !hasUserPermission(session, "bookings:checkin"))
+  ) {
+    return { success: false, error: "Access denied: Admin or desk staff permission required." };
+  }
+
+  const { updateDistrictWaitingBookingStatus } = await import("@/lib/db");
+  updateDistrictWaitingBookingStatus(waitingId, "dismissed");
+  revalidatePath("/admin/bookings");
+  return { success: true };
 }
 
 export async function createAdminBookingAction(params: {

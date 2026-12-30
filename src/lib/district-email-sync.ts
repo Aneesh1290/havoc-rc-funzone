@@ -275,15 +275,19 @@ export async function syncDistrictBookingEmails(options?: {
           });
 
           // If the requested date or slot is closed/blocked, create the order directly with WAITING LIST tag
-          // (same flow as Sim Podium) and hold customer confirmations until admin approves.
+          // and leave time_slot unassigned (same flow as Sim Podium) until admin assigns a real slot & approves.
           const closureCheck = checkIfDistrictSlotClosed(
             booking.eventDate,
             booking.timeSlot,
             batchItems.map((b) => b.ticketId)
           );
 
+          const effectiveBatchItems = closureCheck.closed
+            ? batchItems.map((b) => ({ ...b, timeSlot: "Waiting List (Unassigned)" }))
+            : batchItems;
+
           const created = addBatchBooking(
-            batchItems,
+            effectiveBatchItems,
             booking.customerName,
             booking.customerEmail,
             booking.customerPhone,

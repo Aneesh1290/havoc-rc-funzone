@@ -3395,7 +3395,7 @@ try {
       items.map((it) => ({
         ticketId: Number(it.ticketId),
         date: w.event_date,
-        timeSlot: w.time_slot,
+        timeSlot: 'Waiting List (Unassigned)',
         quantity: Math.max(1, Number(it.quantity) || 1),
         itemTotal: Number(it.itemTotal) || 0,
       })),
@@ -3410,6 +3410,16 @@ try {
       const tagStr = `[District Zomato] [WAITING LIST] [Original District Slot: ${w.event_date} ${w.time_slot}]${w.reason ? ` [Closed: ${w.reason}]` : ''}`;
       updateOrderGroupTags(created.orderNumber, tagStr);
       updateDistrictWaitingBookingStatus(w.id, 'approved', created.orderNumber);
+    }
+  }
+  // Ensure existing [WAITING LIST] orders still sitting on their original blocked slot are marked Unassigned
+  const waitingRows = db
+    .prepare("SELECT id, time_slot, tags FROM bookings WHERE tags LIKE '%[WAITING LIST]%' AND time_slot != 'Waiting List (Unassigned)'")
+    .all() as { id: number; time_slot: string; tags: string }[];
+  for (const row of waitingRows) {
+    const m = String(row.tags || '').match(/\[Original District Slot:\s*([^\]]+)\]/i);
+    if (m && row.time_slot && m[1].toUpperCase().includes(row.time_slot.trim().toUpperCase())) {
+      db.prepare("UPDATE bookings SET time_slot = 'Waiting List (Unassigned)' WHERE id = ?").run(row.id);
     }
   }
 } catch {}

@@ -770,6 +770,15 @@ export async function approveWaitingListOrderAction(bookingId: number) {
 
   const orderNum = booking.order_number || booking.id;
   const rows = getBookingsByOrderNumber(orderNum) as any[];
+  const hasUnassignedSlot = rows.some(
+    (r) => String(r.time_slot || "").trim().toLowerCase() === "waiting list (unassigned)"
+  );
+  if (hasUnassignedSlot) {
+    return {
+      success: false,
+      error: "Please assign a time slot (Reschedule) before approving this waiting list booking.",
+    };
+  }
   const currentTags = String(booking.tags || "");
   const updatedTags = `${currentTags.replace(/\s*\[WAITING LIST\]\s*/gi, " ").trim()} [Approved]`.trim();
   updateOrderGroupTags(orderNum, updatedTags);

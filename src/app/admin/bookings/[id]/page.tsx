@@ -1918,7 +1918,7 @@ export default function OrderDetailPage() {
                       {/* Time Slot & Slot Band Row */}
                       <div className="text-xs text-gray-500 flex flex-wrap items-center gap-2 pt-0.5">
                         <span>Select Time Slot:</span>
-                        <strong className="text-gray-900 font-bold">{item.time_slot}</strong>
+                        <strong className="text-gray-900 font-bold">{item.time_slot || "Waiting List (Unassigned)"}</strong>
                         {canManageStatus && !itemIsCanceled && (
                           <button
                             type="button"
@@ -1929,11 +1929,22 @@ export default function OrderDetailPage() {
                             <Edit2 className="w-3 h-3" />
                           </button>
                         )}
+                        {(() => {
+                          const itemOrOrderTags = `${item.tags || ""} ${booking.tags || ""}`;
+                          const origMatch = itemOrOrderTags.match(/\[Original District Slot:\s*([^\]]+)\]/i);
+                          const isUnassignedSlot = !item.time_slot || item.time_slot.trim().toLowerCase() === "waiting list (unassigned)";
+                          if (!isUnassignedSlot) return null;
+                          return origMatch ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-300">
+                              🕐 Original District Slot: {origMatch[1].trim()}
+                            </span>
+                          ) : null;
+                        })()}
                         {isAddonActivity ? (
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
                             Add-on Activity (No Slot Band Required)
                           </span>
-                        ) : (
+                        ) : (!item.time_slot || item.time_slot.trim().toLowerCase() === "waiting list (unassigned)") ? null : (
                           <>
                             {item.time_slot && (() => {
                               const band = getSlotWristbandColor(item.time_slot, item.slot_color, item.slot_color_name);

@@ -36,7 +36,7 @@ export default function Home() {
               <div className="relative z-10 flex flex-wrap items-center gap-2 sm:gap-3 text-xs sm:text-[13px] font-bold tracking-widest text-[#ff5a1f] mb-6 lg:mt-0">
                 <span>RC CARS</span>
                 <span className="w-1 h-1 bg-[#ff5a1f] rounded-full"></span>
-                <span>DRONES</span>
+                <span>DRONE SIMULATORS</span>
                 <span className="w-1 h-1 bg-[#ff5a1f] rounded-full"></span>
                 <span>TRAINS</span>
                 <span className="w-1 h-1 bg-[#ff5a1f] rounded-full"></span>
@@ -50,7 +50,7 @@ export default function Home() {
               </h1>
               
               <p className="text-base sm:text-lg text-gray-700 font-sans mb-8 sm:mb-10 max-w-lg leading-relaxed font-medium">
-                Havoc RC Funzone is Bengaluru's ultimate destination for RC racing, drones, miniature trains and immersive hobby experiences — all under one roof.
+                Havoc RC Funzone is Bengaluru's ultimate destination for RC racing, drone simulators, miniature trains and immersive hobby experiences — all under one roof.
               </p>
               
               <div className="flex flex-wrap items-center gap-4 lg:mb-16">
@@ -88,7 +88,7 @@ export default function Home() {
                 <span className="text-[#ff5a1f]">RC TRACK.</span>
               </h2>
               <p className="text-base sm:text-lg text-gray-600 mb-2 sm:mb-8 max-w-md">
-                From high-speed RC cars to drones, miniature railways, aircraft models and sim racing — there's always something to see, learn and play.
+                From high-speed RC cars to drone simulators, miniature railways, aircraft models and sim racing — there's always something to see, learn and play.
               </p>
             </div>
             
@@ -162,7 +162,7 @@ export default function Home() {
               A PLAYGROUND<br/>FOR CURIOSITY,<br/>CREATIVITY AND<br/><span className="text-[#ff5a1f]">COMMUNITY.</span>
             </h2>
             <p className="text-gray-300 text-lg mb-10 max-w-md">
-              At Havoc RC Funzone, we bring together people of all ages through the excitement of RC models, drones, trains and more. It's a place to learn, compete, explore and simply have fun.
+              At Havoc RC Funzone, we bring together people of all ages through the excitement of RC models, drone simulators, trains and more. It's a place to learn, compete, explore and simply have fun.
             </p>
             <div>
               <Link href="/about" className="inline-flex border border-gray-600 hover:bg-white hover:text-[#0d1b2a] px-6 py-3 rounded-full font-sans text-sm font-bold transition-all items-center gap-2">

@@ -9,12 +9,25 @@ import {
   updateTicketAction, 
   createTicketAction, 
   deleteTicketAction,
-  syncOfficialTicketPricingAction 
+  syncOfficialTicketPricingAction,
+  fetchVipPerksAction
 } from "@/app/actions/tickets";
-import type { TicketRow } from "@/lib/db";
+import type { TicketRow, VipPerkRow } from "@/lib/db";
+
+function parseAllowedSimulatorsList(raw?: string | null): string[] | null {
+  if (!raw || !raw.trim()) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed.map((s) => String(s).trim()).filter(Boolean);
+    }
+  } catch {}
+  return null;
+}
 
 export default function TicketsPage() {
   const [tickets, setTickets] = useState<TicketRow[]>([]);
+  const [allSimulators, setAllSimulators] = useState<VipPerkRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [editingTicket, setEditingTicket] = useState<TicketRow | null>(null);
   const [isAddingTicket, setIsAddingTicket] = useState(false);
@@ -59,6 +72,7 @@ export default function TicketsPage() {
 
   useEffect(() => {
     loadTickets();
+    fetchVipPerksAction(true).then((sims) => setAllSimulators(sims || [])).catch(() => {});
   }, []);
 
   const toggleStatus = async (id: number, currentActive: boolean) => {
@@ -84,7 +98,8 @@ export default function TicketsPage() {
         target.description || "",
         target.benefits || "",
         target.perk_badge || "",
-        target.perk_description || ""
+        target.perk_description || "",
+        target.allowed_simulators || null
       );
       await loadTickets();
     }
@@ -489,6 +504,84 @@ export default function TicketsPage() {
                         />
                       </div>
                     </div>
+
+                    {/* Allowed Simulators Selector */}
+                    {allSimulators.length > 0 && (() => {
+                      const parsedAllowed = parseAllowedSimulatorsList(editingTicket.allowed_simulators);
+                      const isAllAllowed = parsedAllowed === null;
+                      const selectedSet = new Set(
+                        isAllAllowed ? allSimulators.map((s) => s.name) : parsedAllowed
+                      );
+                      const applySelection = (nextNames: string[]) => {
+                        if (nextNames.length === allSimulators.length) {
+                          setEditingTicket({ ...editingTicket, allowed_simulators: null });
+                        } else {
+                          setEditingTicket({ ...editingTicket, allowed_simulators: JSON.stringify(nextNames) });
+                        }
+                      };
+                      const toggleSim = (name: string) => {
+                        const next = new Set(selectedSet);
+                        if (next.has(name)) next.delete(name);
+                        else next.add(name);
+                        applySelection(Array.from(next));
+                      };
+                      return (
+                        <div className="pt-3 border-t border-orange-200/70 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <label className="text-xs font-bold text-gray-700 uppercase tracking-wider">
+                              Allowed Simulators ({selectedSet.size}/{allSimulators.length})
+                            </label>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setEditingTicket({ ...editingTicket, allowed_simulators: null })}
+                                className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-white border border-gray-200 text-gray-700 hover:bg-gray-100 cursor-pointer"
+                              >
+                                Allow All
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const nonFlight = allSimulators
+                                    .filter((s) => !s.name.toLowerCase().includes("flight sim"))
+                                    .map((s) => s.name);
+                                  applySelection(nonFlight);
+                                }}
+                                className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-orange-100 border border-orange-200 text-orange-800 hover:bg-orange-200 cursor-pointer"
+                              >
+                                Exclude Flight Sims
+                              </button>
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-40 overflow-y-auto pr-1">
+                            {allSimulators.map((sim) => {
+                              const checked = selectedSet.has(sim.name);
+                              return (
+                                <label
+                                  key={sim.id}
+                                  className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors ${
+                                    checked
+                                      ? "bg-white border-orange-300 text-gray-900"
+                                      : "bg-gray-50/70 border-gray-200 text-gray-400 line-through"
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => toggleSim(sim.name)}
+                                    className="rounded text-[#ff5a1f] focus:ring-[#ff5a1f]"
+                                  />
+                                  <span className="truncate">{sim.name}</span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                          <p className="text-[11px] text-gray-500">
+                            Uncheck any simulator you want to hide for this ticket type (e.g. Airbus &amp; Boeing Flight Sims).
+                          </p>
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
               </div>

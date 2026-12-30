@@ -517,6 +517,7 @@ export function initDB() {
   try { db.exec('ALTER TABLE tickets ADD COLUMN perk_title TEXT'); } catch (e) {}
   try { db.exec('ALTER TABLE tickets ADD COLUMN perk_badge TEXT'); } catch (e) {}
   try { db.exec('ALTER TABLE tickets ADD COLUMN perk_description TEXT'); } catch (e) {}
+  try { db.exec('ALTER TABLE tickets ADD COLUMN allowed_simulators TEXT'); } catch (e) {}
   try { db.exec('ALTER TABLE tickets ADD COLUMN description TEXT'); } catch (e) {}
   try { db.exec('ALTER TABLE tickets ADD COLUMN benefits TEXT'); } catch (e) {}
   try { db.exec('ALTER TABLE tickets ADD COLUMN is_addon INTEGER NOT NULL DEFAULT 0'); } catch (e) {}
@@ -1265,6 +1266,7 @@ export interface TicketRow {
   perk_title?: string | null;
   perk_badge?: string | null;
   perk_description?: string | null;
+  allowed_simulators?: string | null;
   description?: string | null;
   benefits?: string | null;
   is_addon?: number;
@@ -2583,11 +2585,12 @@ export function updateTicket(
   description = "",
   benefits = "",
   perkBadge = "",
-  perkDescription = ""
+  perkDescription = "",
+  allowedSimulators: string | null = null
 ) {
   return db.prepare(`
     UPDATE tickets 
-    SET price = ?, capacity = ?, has_simulator_perk = ?, perk_duration_mins = ?, perk_title = ?, description = ?, benefits = ?, perk_badge = ?, perk_description = ?
+    SET price = ?, capacity = ?, has_simulator_perk = ?, perk_duration_mins = ?, perk_title = ?, description = ?, benefits = ?, perk_badge = ?, perk_description = ?, allowed_simulators = ?
     WHERE id = ?
   `).run(
     price, 
@@ -2599,6 +2602,7 @@ export function updateTicket(
     benefits.trim() || null, 
     perkBadge.trim() || null,
     perkDescription.trim() || null,
+    allowedSimulators && allowedSimulators.trim() ? allowedSimulators.trim() : null,
     id
   );
 }
@@ -2613,12 +2617,13 @@ export function createTicket(
   description = "",
   benefits = "",
   perkBadge = "",
-  perkDescription = ""
+  perkDescription = "",
+  allowedSimulators: string | null = null
 ) {
   const formattedName = name.trim().toUpperCase().replace(/\s+/g, '_');
   return db.prepare(`
-    INSERT INTO tickets (name, price, capacity, active, has_simulator_perk, perk_duration_mins, perk_title, description, benefits, perk_badge, perk_description) 
-    VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO tickets (name, price, capacity, active, has_simulator_perk, perk_duration_mins, perk_title, description, benefits, perk_badge, perk_description, allowed_simulators) 
+    VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     formattedName, 
     price, 
@@ -2629,7 +2634,8 @@ export function createTicket(
     description.trim() || null, 
     benefits.trim() || null,
     perkBadge.trim() || null,
-    perkDescription.trim() || null
+    perkDescription.trim() || null,
+    allowedSimulators && allowedSimulators.trim() ? allowedSimulators.trim() : null
   );
 }
 

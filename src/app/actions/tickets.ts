@@ -1615,9 +1615,10 @@ export async function updateTicketAction(
   description = "",
   benefits = "",
   perkBadge = "",
-  perkDescription = ""
+  perkDescription = "",
+  allowedSimulators: string | null = null
 ) {
-  updateTicket(id, price, capacity, hasSimulatorPerk, perkDurationMins, perkTitle, description, benefits, perkBadge, perkDescription);
+  updateTicket(id, price, capacity, hasSimulatorPerk, perkDurationMins, perkTitle, description, benefits, perkBadge, perkDescription, allowedSimulators);
   revalidatePath('/admin/tickets');
   revalidatePath('/tickets');
 }
@@ -1632,10 +1633,11 @@ export async function createTicketAction(
   description = "",
   benefits = "",
   perkBadge = "",
-  perkDescription = ""
+  perkDescription = "",
+  allowedSimulators: string | null = null
 ) {
   try {
-    createTicket(name, price, capacity, hasSimulatorPerk, perkDurationMins, perkTitle, description, benefits, perkBadge, perkDescription);
+    createTicket(name, price, capacity, hasSimulatorPerk, perkDurationMins, perkTitle, description, benefits, perkBadge, perkDescription, allowedSimulators);
     revalidatePath('/admin/tickets');
     revalidatePath('/tickets');
     return { success: true };

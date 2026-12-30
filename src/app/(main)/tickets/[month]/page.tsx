@@ -893,7 +893,17 @@ export default function BookingProductPage({ params }: { params: Promise<{ month
                                     Select Simulator for Participant {participantNumber} {requiredSlotsPerTicket > 1 ? `(Session #${sessionIndex + 1})` : ""} *
                                   </label>
                                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-56 overflow-y-auto pr-1">
-                                    {simulators.map((sim) => {
+                                    {simulators.filter((sim) => {
+                                      const rawAllowed = (selectedTicket as any)?.allowed_simulators;
+                                      if (!rawAllowed || typeof rawAllowed !== "string" || !rawAllowed.trim()) return true;
+                                      try {
+                                        const parsed = JSON.parse(rawAllowed);
+                                        if (Array.isArray(parsed)) {
+                                          return parsed.map((n: any) => String(n).trim().toLowerCase()).includes(sim.name.trim().toLowerCase());
+                                        }
+                                      } catch {}
+                                      return true;
+                                    }).map((sim) => {
                                       const isSelected = selection.simName === sim.name;
                                       return (
                                         <div

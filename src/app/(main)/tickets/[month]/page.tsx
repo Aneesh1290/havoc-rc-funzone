@@ -1265,7 +1265,7 @@ export default function BookingProductPage({ params }: { params: Promise<{ month
         </div>
 
         {/* Important Guidelines Section (Dynamic & Editable by Admin) */}
-        <TicketGuidelinesSection className="bg-white rounded-3xl p-8 md:p-12 shadow-sm border border-gray-100" />
+        <TicketGuidelinesSection className="mt-8 bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-gray-100" />
       </div>
 
       {/* Pass Types Comparison Modal */}

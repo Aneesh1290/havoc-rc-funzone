@@ -34,9 +34,10 @@ export default function TicketGuidelinesSection({ initialConfig, className }: Pr
   }, []);
 
   const items = config.items && config.items.length > 0 ? config.items : DEFAULT_TICKET_GUIDELINES.items;
+  const hasCustomMt = Boolean(className && /\bmt-\S+/.test(className));
 
   return (
-    <div className={`mt-20 w-full max-w-5xl bg-white/60 backdrop-blur-xl rounded-3xl p-8 md:p-12 shadow-[0_8px_32px_rgba(0,0,0,0.1)] border border-white/50 z-10 relative ${className || ""}`}>
+    <div className={`${hasCustomMt ? "" : "mt-20"} w-full max-w-5xl bg-white/60 backdrop-blur-xl rounded-3xl p-8 md:p-12 shadow-[0_8px_32px_rgba(0,0,0,0.1)] border border-white/50 z-10 relative ${className || ""}`}>
       <h2 className="text-2xl font-black font-heading text-[#0d1b2a] mb-8 flex items-center gap-3">
         {config.sectionTitle || "⚠️ Important Guidelines:"}
       </h2>

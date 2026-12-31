@@ -33,8 +33,11 @@ export default function BookingProductPage({ params }: { params: Promise<{ month
 
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
-  const [type, setType] = useState("");
-  const [quantity, setQuantity] = useState(1);
+  const [ticketQuantities, setTicketQuantities] = useState<Record<number, number>>({});
+  const [simSelectionsByTicket, setSimSelectionsByTicket] = useState<Record<number, { simName: string; slotLabel: string }[]>>({});
+  const [openParticipantsByTicket, setOpenParticipantsByTicket] = useState<Record<string, boolean>>({});
+  const [expandedBenefitsByTicket, setExpandedBenefitsByTicket] = useState<Record<number, boolean>>({});
+  const [addedBannerCount, setAddedBannerCount] = useState<number | null>(null);
   const [dbTickets, setDbTickets] = useState<TicketRow[]>([]);
   const [availableAddons, setAvailableAddons] = useState<AddonRow[]>([]);
   const [selectedAddons, setSelectedAddons] = useState<Record<number, { selected: boolean; quantity: number }>>({});
@@ -214,12 +217,42 @@ export default function BookingProductPage({ params }: { params: Promise<{ month
     return h;
   };
 
-  const selectedTicket = dbTickets.find(t => t.name === type);
-  const hasSimPerk = selectedTicket ? Boolean(selectedTicket.has_simulator_perk || selectedTicket.name.toUpperCase().includes("VIP_PARTICIPANT")) : false;
-  const perkDuration = selectedTicket?.perk_duration_mins || 30;
-  const requiredSlotsPerTicket = perkDuration >= 60 ? Math.floor(perkDuration / 30) : 1; // 30m -> 1 slot, 60m -> 2 slots, etc.
-  const totalSimSlotsNeeded = (hasSimPerk ? quantity : 0) * requiredSlotsPerTicket;
-  const perkTitle = selectedTicket?.perk_title || `${perkDuration}-Min Havoc Sim Podium Session`;
+  const ticketHasSimPerk = (ticket: TicketRow) =>
+    Boolean(ticket.has_simulator_perk || ticket.name.toUpperCase().includes("VIP_PARTICIPANT"));
+
+  const getTicketPerkDuration = (ticket: TicketRow) => ticket.perk_duration_mins || 30;
+
+  const getTicketRequiredSlots = (ticket: TicketRow) => {
+    const dur = getTicketPerkDuration(ticket);
+    return dur >= 60 ? Math.floor(dur / 30) : 1;
+  };
+
+  const getTicketMaxCap = (ticket: TicketRow) => {
+    const booked = bookedQuantities.find(b => b.ticket_id === ticket.id)?.total_booked || 0;
+    return Math.max(0, ticket.capacity - booked);
+  };
+
+  const isTicketBlocked = (ticket: TicketRow) =>
+    Boolean(
+      date &&
+        time &&
+        blockedSlots.some(
+          b =>
+            matchesBookingDate(b.booking_date, date) &&
+            (b.time_slot === time || b.time_slot === 'ALL_DAY') &&
+            (!b.ticket_id || b.ticket_id === ticket.id)
+        )
+    );
+
+  const selectedTicketsList = dbTickets
+    .map(ticket => ({
+      ticket,
+      quantity: ticketQuantities[ticket.id] || 0,
+    }))
+    .filter(entry => entry.quantity > 0);
+
+  const totalTicketCount = selectedTicketsList.reduce((sum, entry) => sum + entry.quantity, 0);
+  const anySelectedHasSimPerk = selectedTicketsList.some(entry => ticketHasSimPerk(entry.ticket));
 
   const passEndHour = getPassEndHour(time);
   
@@ -246,20 +279,55 @@ export default function BookingProductPage({ params }: { params: Promise<{ month
     ? filteredSimSlots 
     : (time ? activeSimSlots.slice(-4) : activeSimSlots);
 
-  // Selected simulators & slots per participant & session
-  const [simSelections, setSimSelections] = useState<{ simName: string; slotLabel: string }[]>([
-    { simName: "", slotLabel: "" }
-  ]);
-
-  // Track expanded/collapsed participant cards (default opens Participant 1)
-  const [openParticipants, setOpenParticipants] = useState<Record<number, boolean>>({ 0: true });
-
-  const toggleParticipantCard = (index: number) => {
-    setOpenParticipants(prev => ({
-      ...prev,
-      [index]: !prev[index]
-    }));
+  const toggleParticipantCard = (ticketId: number, index: number) => {
+    const key = `${ticketId}-${index}`;
+    setOpenParticipantsByTicket(prev => {
+      const current = prev[key] !== undefined ? prev[key] : index === 0;
+      return {
+        ...prev,
+        [key]: !current,
+      };
+    });
   };
+
+  const setTicketQty = (ticket: TicketRow, nextQty: number) => {
+    const maxCap = getTicketMaxCap(ticket);
+    const clamped = Math.max(0, Math.min(nextQty, maxCap));
+    setAddedBannerCount(null);
+    setTicketQuantities(prev => {
+      const next = { ...prev };
+      if (clamped === 0) delete next[ticket.id];
+      else next[ticket.id] = clamped;
+      return next;
+    });
+    if (ticketHasSimPerk(ticket)) {
+      const needed = clamped * getTicketRequiredSlots(ticket);
+      setSimSelectionsByTicket(prev => {
+        const next = { ...prev };
+        if (needed === 0) {
+          delete next[ticket.id];
+          return next;
+        }
+        const arr = [...(prev[ticket.id] || [])];
+        while (arr.length < needed) arr.push({ simName: "", slotLabel: "" });
+        next[ticket.id] = arr.slice(0, needed);
+        return next;
+      });
+      if (clamped > 0) {
+        setOpenParticipantsByTicket(prev => ({
+          ...prev,
+          [`${ticket.id}-0`]: prev[`${ticket.id}-0`] !== undefined ? prev[`${ticket.id}-0`] : true,
+        }));
+      }
+    }
+  };
+
+  const allSimNamesKey = Object.values(simSelectionsByTicket)
+    .flat()
+    .map(s => s.simName)
+    .filter(Boolean)
+    .sort()
+    .join(',');
 
   // Store taken/booked slots from PostgreSQL database: Record<simulatorName, string[]>
   const [takenSimSlots, setTakenSimSlots] = useState<Record<string, string[]>>({});
@@ -267,12 +335,12 @@ export default function BookingProductPage({ params }: { params: Promise<{ month
 
   // Fetch taken slots from PostgreSQL whenever selected simulators or date change
   useEffect(() => {
-    if (!hasSimPerk || !date) return;
+    if (!anySelectedHasSimPerk || !date || !allSimNamesKey) return;
 
     let isMounted = true;
     const fetchSlotsForSelected = async () => {
       setLoadingSimSlots(true);
-      const uniqueSimNames = Array.from(new Set(simSelections.map(s => s.simName).filter(Boolean)));
+      const uniqueSimNames = Array.from(new Set(allSimNamesKey.split(',').filter(Boolean)));
       const takenMap: Record<string, string[]> = {};
 
       const results = await Promise.all(
@@ -302,89 +370,91 @@ export default function BookingProductPage({ params }: { params: Promise<{ month
     return () => {
       isMounted = false;
     };
-  }, [hasSimPerk, date, simSelections.map(s => s.simName).join(',')]);
+  }, [anySelectedHasSimPerk, date, allSimNamesKey]);
 
-  // Adjust number of sim selections when perk duration, ticket, or quantity changes
+  // When Funzone visit time changes, clear any previously chosen simulator slot that is no longer valid
   useEffect(() => {
-    if (hasSimPerk && totalSimSlotsNeeded > 0) {
-      setSimSelections(prev => {
-        const next = [...prev];
-        while (next.length < totalSimSlotsNeeded) {
-          next.push({ simName: "", slotLabel: "" });
-        }
-        return next.slice(0, totalSimSlotsNeeded);
-      });
-    }
-  }, [hasSimPerk, totalSimSlotsNeeded]);
-
-  // When Funzone visit time changes, clear any previously chosen slot that is no longer valid
-  useEffect(() => {
-    if (hasSimPerk) {
-      setSimSelections(prev => {
-        return prev.map(item => {
-          // If the slot is no longer in availableSimSlots, reset it to empty so participant picks explicitly
+    if (!anySelectedHasSimPerk) return;
+    setSimSelectionsByTicket(prev => {
+      let changed = false;
+      const next: Record<number, { simName: string; slotLabel: string }[]> = {};
+      for (const [tidStr, arr] of Object.entries(prev)) {
+        const tid = Number(tidStr);
+        next[tid] = arr.map(item => {
           if (item.slotLabel && !availableSimSlots.some(s => s.label === item.slotLabel)) {
+            changed = true;
             return { ...item, slotLabel: "" };
           }
           return item;
         });
-      });
-    }
-  }, [time, hasSimPerk, availableSimSlots.length]);
+      }
+      return changed ? next : prev;
+    });
+  }, [time, anySelectedHasSimPerk, availableSimSlots.length]);
 
-  const basePrice = selectedTicket ? selectedTicket.price : 0;
-  const totalPrice = basePrice * quantity;
-  
-  const bookedForSelected = selectedTicket 
-    ? bookedQuantities.find(b => b.ticket_id === selectedTicket.id)?.total_booked || 0 
-    : 0;
-  const maxAvailableCap = selectedTicket ? Math.max(0, selectedTicket.capacity - bookedForSelected) : 100;
+  const addonsTotalPrice = availableAddons.reduce((sum, addon) => {
+    const sel = selectedAddons[addon.id];
+    if (!sel?.selected) return sum;
+    return sum + addon.price * Math.min(sel.quantity || totalTicketCount, totalTicketCount);
+  }, 0);
 
-  // Check that all required simulator slots for EVERY participant have a simulator and time slot chosen,
-  // AND ensure no single participant has assigned themselves conflicting identical time slots across multiple sessions
-  const hasParticipantTimeConflict = hasSimPerk && Array.from({ length: quantity }, (_, pIdx) => {
-    const pSlots = simSelections
-      .slice(pIdx * requiredSlotsPerTicket, (pIdx + 1) * requiredSlotsPerTicket)
-      .map(s => s.slotLabel)
-      .filter(Boolean);
-    const uniqueSlots = new Set(pSlots);
-    return uniqueSlots.size < pSlots.length; // Conflict if duplicate slot found for same participant
-  }).some(Boolean);
+  const ticketsTotalPrice = selectedTicketsList.reduce((sum, entry) => sum + entry.ticket.price * entry.quantity, 0);
+  const totalPrice = ticketsTotalPrice + addonsTotalPrice;
 
-  const allSimsSelected = !hasSimPerk || (
-    simSelections.length === totalSimSlotsNeeded &&
-    simSelections.length > 0 &&
-    simSelections.every(s => Boolean(s.simName && s.slotLabel)) &&
-    !hasParticipantTimeConflict
+  // Check simulator slot completeness & conflicts per ticket
+  const allSimsSelected = selectedTicketsList.every(({ ticket, quantity: qty }) => {
+    if (!ticketHasSimPerk(ticket)) return true;
+    const reqSlots = getTicketRequiredSlots(ticket);
+    const totalNeeded = qty * reqSlots;
+    const sels = simSelectionsByTicket[ticket.id] || [];
+    if (sels.length !== totalNeeded || totalNeeded === 0) return false;
+    if (!sels.every(s => Boolean(s.simName && s.slotLabel))) return false;
+    const hasConflict = Array.from({ length: qty }, (_, pIdx) => {
+      const pSlots = sels
+        .slice(pIdx * reqSlots, (pIdx + 1) * reqSlots)
+        .map(s => s.slotLabel)
+        .filter(Boolean);
+      return new Set(pSlots).size < pSlots.length;
+    }).some(Boolean);
+    return !hasConflict;
+  });
+
+  // Ensure none of the chosen tickets are blocked or over capacity
+  const hasBlockedOrOverCapSelection = selectedTicketsList.some(
+    ({ ticket, quantity: qty }) => isTicketBlocked(ticket) || qty > getTicketMaxCap(ticket)
   );
 
-  // Check if currently selected date or time slot is blocked for the chosen ticket
-  const isSelectedSlotBlocked = Boolean(
-    date && time && blockedSlots.some(b => 
-      matchesBookingDate(b.booking_date, date) && 
-      (b.time_slot === time || b.time_slot === 'ALL_DAY') &&
-      (!b.ticket_id || (selectedTicket && b.ticket_id === selectedTicket.id))
-    )
-  );
+  const canSubmit = Boolean(date && time && totalTicketCount > 0 && !hasBlockedOrOverCapSelection && allSimsSelected);
 
-  const canSubmit = type && date && time && !isSelectedSlotBlocked && maxAvailableCap > 0 && allSimsSelected;
-
-  // Reset quantity if it exceeds the available capacity
+  // Clamp ticket quantities when date/time changes reduce available capacity
   useEffect(() => {
-    if (selectedTicket && quantity > maxAvailableCap) {
-      setQuantity(maxAvailableCap > 0 ? maxAvailableCap : 1);
-    }
-  }, [selectedTicket, maxAvailableCap, quantity]);
+    setTicketQuantities(prev => {
+      let changed = false;
+      const next: Record<number, number> = {};
+      for (const [tidStr, qty] of Object.entries(prev)) {
+        const tid = Number(tidStr);
+        const ticket = dbTickets.find(t => t.id === tid);
+        if (!ticket) continue;
+        const maxCap = getTicketMaxCap(ticket);
+        const clamped = Math.min(qty, maxCap);
+        if (clamped !== qty) changed = true;
+        if (clamped > 0) next[tid] = clamped;
+      }
+      return changed ? next : prev;
+    });
+  }, [bookedQuantities, dbTickets]);
 
-  // Ensure add-on quantity never exceeds the main ticket pass quantity
+  // Ensure add-on quantity never exceeds total selected ticket count
   useEffect(() => {
     setSelectedAddons(prev => {
       let changed = false;
       const next: Record<number, { selected: boolean; quantity: number }> = {};
       for (const [idStr, val] of Object.entries(prev)) {
         const id = Number(idStr);
-        if (val.quantity > quantity) {
-          next[id] = { ...val, quantity };
+        if (totalTicketCount === 0) {
+          changed = true;
+        } else if (val.quantity > totalTicketCount) {
+          next[id] = { ...val, quantity: totalTicketCount };
           changed = true;
         } else {
           next[id] = val;
@@ -392,7 +462,7 @@ export default function BookingProductPage({ params }: { params: Promise<{ month
       }
       return changed ? next : prev;
     });
-  }, [quantity]);
+  }, [totalTicketCount]);
 
   // Generate dynamic dates for the selected month and year
   const [monthStr, yearStr] = unwrappedParams.month.split('-');
@@ -430,12 +500,11 @@ export default function BookingProductPage({ params }: { params: Promise<{ month
     // Check if this date has been specifically opened by admin (e.g. single Monday holiday)
     const isExplicitlyOpened = openedSpecificDates.includes(val);
 
-    // Check if the date is manually blocked by admin (ALL_DAY on this date, or ALL_DAY on ALL dates)
-    // If a ticket type is selected, check if blocked globally (ticket_id is null) OR blocked specifically for this pass
+    // Check if the date is manually blocked globally by admin (ALL_DAY on this date, or ALL_DAY on ALL dates)
     const isDayBlockedByAdmin = blockedSlots.some(b => 
       matchesBookingDate(b.booking_date, val) && 
       b.time_slot === 'ALL_DAY' &&
-      (!b.ticket_id || (selectedTicket && b.ticket_id === selectedTicket.id))
+      !b.ticket_id
     );
     // Closed on Monday unless all Mondays are enabled OR this specific date is explicitly opened
     const isClosedMonday = isMonday && !isMondayOpen && !isExplicitlyOpened;
@@ -504,9 +573,13 @@ export default function BookingProductPage({ params }: { params: Promise<{ month
           {/* Right: Booking Form */}
           <div className="space-y-6 pt-2">
             <h1 className="text-4xl font-black font-heading tracking-wide mb-2 text-[#0d1b2a]">{title}</h1>
-            <div className="text-2xl font-bold text-[#ff5a1f] mb-10 flex items-center gap-2">
-              ₹{totalPrice.toFixed(2)}
-              {quantity > 1 && <span className="text-sm text-gray-400 font-normal tracking-normal">(₹{basePrice.toFixed(2)} each)</span>}
+            <div className="text-2xl font-bold text-[#ff5a1f] mb-10 flex items-center gap-2 flex-wrap">
+              <span>₹{totalPrice.toFixed(2)}</span>
+              {totalTicketCount > 0 && (
+                <span className="text-sm text-gray-500 font-semibold tracking-normal">
+                  ({totalTicketCount} {totalTicketCount === 1 ? 'pass' : 'passes'} selected)
+                </span>
+              )}
             </div>
 
             {/* Select Date */}
@@ -579,11 +652,11 @@ export default function BookingProductPage({ params }: { params: Promise<{ month
                     return true;
                   })
                   .map(slot => {
-                    // Check if slot is blocked by admin (globally OR specifically for selected ticket pass)
+                    // Check if slot is blocked globally by admin
                     const isBlockedSlot = blockedSlots.some(b => 
                       matchesBookingDate(b.booking_date, date) && 
                       (b.time_slot === slot.label || b.time_slot === 'ALL_DAY') &&
-                      (!b.ticket_id || (selectedTicket && b.ticket_id === selectedTicket.id))
+                      !b.ticket_id
                     );
                     
                     return (
@@ -604,10 +677,10 @@ export default function BookingProductPage({ params }: { params: Promise<{ month
               </div>
             </div>
 
-            {/* Type of Visit */}
-            <div className="space-y-2">
+            {/* Ticket Types (Direct Multi-Select Cards) */}
+            <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <label className="block text-sm font-bold text-gray-700">Type of Visit *</label>
+                <label className="block text-sm font-bold text-gray-700">Select Passes *</label>
                 <button
                   type="button"
                   onClick={() => setIsGuideModalOpen(true)}
@@ -618,441 +691,381 @@ export default function BookingProductPage({ params }: { params: Promise<{ month
                 </button>
               </div>
 
-              <div className="relative">
-                <select 
-                  className="w-full bg-white text-gray-900 font-bold p-3.5 pr-10 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-[#ff5a1f]/20 focus:border-[#ff5a1f] appearance-none uppercase transition-all shadow-sm"
-                  value={type}
-                  onChange={(e) => setType(e.target.value)}
-                >
-                  <option value="" disabled className="normal-case">Select</option>
-                  {dbTickets.map(ticket => {
-                    const isTwoHours = ticket.name.toUpperCase().replace(/\s+/g, '_').includes('VIP_PARTICIPANT') || 
-                                       ticket.name.toUpperCase() === 'VIP' ||
-                                       ticket.name.toUpperCase().includes('2_HOUR') ||
-                                       ticket.name.toUpperCase().includes('2 HOUR');
-                    return (
-                      <option key={ticket.id} value={ticket.name}>
-                        {ticket.name.replace(/_/g, ' ')} - ₹{ticket.price} {isTwoHours ? 'PER PERSON FOR 2 HOURS' : 'PER PERSON PER HOUR'}
-                      </option>
-                    );
-                  })}
-                </select>
-                <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-4 text-gray-400">
-                  <svg className="h-4 w-4 fill-current transform rotate-180" viewBox="0 0 20 20"><path d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" /></svg>
-                </div>
-              </div>
+              <div className="space-y-3">
+                {dbTickets.map(ticket => {
+                  const qty = ticketQuantities[ticket.id] || 0;
+                  const maxCap = getTicketMaxCap(ticket);
+                  const blocked = isTicketBlocked(ticket);
+                  const hasPerk = ticketHasSimPerk(ticket);
+                  const perkDuration = getTicketPerkDuration(ticket);
+                  const reqSlots = getTicketRequiredSlots(ticket);
+                  const isTwoHours =
+                    ticket.name.toUpperCase().replace(/\s+/g, "_").includes("VIP_PARTICIPANT") ||
+                    ticket.name.toUpperCase() === "VIP" ||
+                    ticket.name.toUpperCase().includes("2_HOUR") ||
+                    ticket.name.toUpperCase().includes("2 HOUR");
+                  const isSelected = qty > 0;
+                  const isDetailsOpen = Boolean(expandedBenefitsByTicket[ticket.id]);
+                  const preset = TICKET_BENEFITS[ticket.name.toUpperCase()];
+                  const rawBenefits = ticket.benefits
+                    ? ticket.benefits.split("\n").map(s => s.trim()).filter(Boolean)
+                    : (preset?.benefits || []);
+                  const filteredBenefits = rawBenefits.filter(b => !b.toLowerCase().includes("excavator activity is not included"));
+                  const isParticipantType = ticket.name.toUpperCase().includes("PARTICIPANT");
+                  const simSelections = simSelectionsByTicket[ticket.id] || [];
+                  const ticketSimsComplete = !hasPerk || qty === 0 || (
+                    simSelections.length === qty * reqSlots &&
+                    simSelections.every(s => Boolean(s.simName && s.slotLabel)) &&
+                    !Array.from({ length: qty }, (_, pIdx) => {
+                      const pSlots = simSelections.slice(pIdx * reqSlots, (pIdx + 1) * reqSlots).map(s => s.slotLabel).filter(Boolean);
+                      return new Set(pSlots).size < pSlots.length;
+                    }).some(Boolean)
+                  );
+                  const disabledAdd = !date || !time || blocked || maxCap === 0;
 
-              {/* Instant Benefit Card for Selected Pass (handles pre-set passes and dynamically created admin passes) */}
-              {type && (
-                <div className="mt-3 p-4 rounded-2xl bg-white border border-gray-200 shadow-sm animate-in fade-in slide-in-from-top-1 duration-200 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-black uppercase tracking-wider text-gray-900 flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-[#ff5a1f]" />
-                      What's Included with {selectedTicket?.name.replace(/_/g, ' ') || type}:
-                    </span>
-                    <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
-                      hasSimPerk 
-                        ? 'bg-orange-50 text-[#ff5a1f] border-orange-200' 
-                        : (TICKET_BENEFITS[type.toUpperCase()]?.badgeColor || 'bg-gray-100 text-gray-700 border-gray-200')
-                    }`}>
-                      {hasSimPerk ? `Includes ${perkDuration}-Min Sim` : (TICKET_BENEFITS[type.toUpperCase()]?.badge || 'Standard Pass')}
-                    </span>
-                  </div>
-
-                  <p className="text-xs text-gray-600 font-medium">
-                    {selectedTicket?.description || TICKET_BENEFITS[type.toUpperCase()]?.tagline || `Valid for 1-hour arena session with allocated slot capacity.`}
-                  </p>
-
-                  <ul className="text-xs text-gray-700 space-y-1.5 pt-1">
-                    {(() => {
-                      const isParticipantType = type.toUpperCase().includes("PARTICIPANT");
-                      const rawList = selectedTicket?.benefits 
-                        ? selectedTicket.benefits.split("\n").map(s => s.trim()).filter(Boolean)
-                        : (TICKET_BENEFITS[type.toUpperCase()]?.benefits || []);
-                      const filteredList = rawList.filter(b => !b.toLowerCase().includes("excavator activity is not included"));
-                      const rcIndex = isParticipantType
-                        ? filteredList.findIndex(b => {
-                            const lower = b.toLowerCase();
-                            return lower.includes("15 rc") || lower.includes("rc activit") || lower.includes("full access");
-                          })
-                        : -1;
-                      const targetIdx = rcIndex !== -1 ? rcIndex : (isParticipantType ? 0 : -1);
-
-                      return filteredList.map((line, idx) => {
-                        const showExcl = isParticipantType && idx === targetIdx && Boolean(exclusionNotice);
-                        return (
-                          <li key={idx} className="space-y-0.5">
-                            <div className="flex items-start gap-2">
-                              <Check className="w-3.5 h-3.5 text-green-600 shrink-0 mt-0.5" />
-                              <span>{line}</span>
-                            </div>
-                            {showExcl && (
-                              <p className="text-[11px] font-semibold text-[#d00000] ml-5 leading-snug">
-                                {exclusionNotice}
-                              </p>
-                            )}
-                          </li>
-                        );
-                      });
-                    })()}
-                    {TICKET_BENEFITS[type.toUpperCase()]?.restrictions?.map((r, idx) => (
-                      <li key={idx} className="flex items-start gap-2 text-amber-700 font-medium bg-amber-50 p-2 rounded-lg border border-amber-200/60 mt-1">
-                        <span className="shrink-0 font-bold">⚠️</span>
-                        <span>{r}</span>
-                      </li>
-                    ))}
-                  </ul>
-
-                  <button
-                    type="button"
-                    onClick={() => setIsGuideModalOpen(true)}
-                    className="text-[11px] font-bold text-[#ff5a1f] hover:underline pt-1 inline-flex items-center gap-1"
-                  >
-                    View pass comparison guide &rarr;
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Quantity */}
-            <div className="space-y-2">
-              <label className="block text-sm font-bold text-gray-700">Quantity *</label>
-              <div className="flex border border-gray-300 w-32 rounded-xl overflow-hidden bg-white shadow-sm">
-                <button 
-                  className={`w-10 h-11 flex items-center justify-center font-bold transition-colors ${maxAvailableCap === 0 ? 'text-gray-300 cursor-not-allowed bg-gray-50' : 'text-gray-600 hover:text-[#ff5a1f] hover:bg-gray-50'}`}
-                  onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                  disabled={maxAvailableCap === 0}
-                >-</button>
-                <div className="flex-1 h-11 flex items-center justify-center text-gray-900 font-bold border-l border-r border-gray-200">
-                  {maxAvailableCap === 0 ? 0 : quantity}
-                </div>
-                <button 
-                  className={`w-10 h-11 flex items-center justify-center font-bold transition-colors ${selectedTicket && quantity >= maxAvailableCap ? 'text-gray-300 cursor-not-allowed bg-gray-50' : 'text-gray-600 hover:text-[#ff5a1f] hover:bg-gray-50'}`}
-                  onClick={() => {
-                    if (quantity < maxAvailableCap) setQuantity(quantity + 1);
-                  }}
-                  disabled={selectedTicket && quantity >= maxAvailableCap}
-                >+</button>
-              </div>
-              {selectedTicket && maxAvailableCap === 0 && (
-                <p className="text-xs text-red-500 font-bold mt-1">This ticket is fully booked for this time slot.</p>
-              )}
-              {selectedTicket && maxAvailableCap > 0 && quantity >= maxAvailableCap && (
-                <p className="text-xs text-[#ff5a1f] font-medium mt-1">Only {maxAvailableCap} tickets left for this time slot.</p>
-              )}
-            </div>
-
-            {/* VIP Simulator Perk Selection Box - Organized per participant */}
-            {hasSimPerk && (
-              <div className="p-5 sm:p-6 rounded-2xl bg-white border border-gray-200 shadow-sm space-y-6 animate-in fade-in slide-in-from-top-2 duration-200">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-100 pb-3">
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-8 h-8 rounded-full bg-[#ff5a1f]/10 text-[#ff5a1f] flex items-center justify-center font-bold text-sm">
-                      ★
-                    </span>
-                    <div>
-                      <h4 className="text-sm font-bold text-gray-900 tracking-tight">
-                        VIP Perk: {perkTitle}
-                      </h4>
-                      <p className="text-xs text-gray-500">
-                        {quantity > 1 
-                          ? `${quantity} Tickets selected: Each participant gets their own ${perkDuration}-min simulator session (${requiredSlotsPerTicket > 1 ? `${requiredSlotsPerTicket} x 30-min slots` : '1 slot'}). Slot selection is mandatory for each participant.`
-                          : (selectedTicket?.perk_description && selectedTicket.perk_description.trim())
-                            ? selectedTicket.perk_description
-                            : `Choose your simulator & preferred ${perkDuration >= 60 ? `${perkDuration}-minute session` : '30-min slot'}. Included free with your ${selectedTicket?.name.replace(/_/g, ' ')}.`
-                        }
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-orange-50 text-[#ff5a1f] border border-[#ff5a1f]/20">
-                      {quantity > 1 
-                        ? `${quantity} PARTICIPANTS` 
-                        : (selectedTicket?.perk_badge && selectedTicket.perk_badge.trim())
-                          ? selectedTicket.perk_badge
-                          : `FREE PERK (${perkDuration} MINS)`
-                      }
-                    </span>
-                    {!allSimsSelected && (
-                      <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-red-50 text-red-600 border border-red-200 animate-pulse">
-                        ● Selection Pending
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Group slots by Participant */}
-                <div className="space-y-6">
-                  {Array.from({ length: quantity }, (_, participantIndex) => {
-                    const participantNumber = participantIndex + 1;
-                    const participantSlots = Array.from({ length: requiredSlotsPerTicket }, (__, sIdx) => {
-                      const globalIndex = participantIndex * requiredSlotsPerTicket + sIdx;
-                      return {
-                        globalIndex,
-                        sessionIndex: sIdx,
-                        selection: simSelections[globalIndex] || { simName: "", slotLabel: "" }
-                      };
-                    });
-
-                    const isParticipantComplete = participantSlots.every(ps => Boolean(ps.selection.simName && ps.selection.slotLabel));
-                    const isOpen = Boolean(openParticipants[participantIndex]);
-
-                    return (
-                      <div 
-                        key={participantIndex}
-                        className={`rounded-2xl border-2 transition-all ${
-                          isOpen 
-                            ? "border-orange-200 bg-orange-50/20 shadow-sm p-4 sm:p-5 space-y-5" 
-                            : isParticipantComplete
-                              ? "border-green-200 bg-white hover:border-green-300 hover:shadow-sm p-3.5 sm:p-4"
-                              : "border-gray-200 bg-white hover:border-orange-300 hover:shadow-sm p-3.5 sm:p-4"
-                        }`}
-                      >
-                        {/* Clickable Participant Header Card */}
-                        <div 
-                          onClick={() => toggleParticipantCard(participantIndex)}
-                          className={`flex items-center justify-between cursor-pointer select-none group ${isOpen ? "pb-3" : "pb-0"}`}
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <span className="w-7 h-7 rounded-full bg-[#0d1b2a] text-white flex items-center justify-center text-xs font-bold group-hover:bg-[#ff5a1f] transition-colors">
-                              {participantNumber}
+                  return (
+                    <div
+                      key={ticket.id}
+                      className={`rounded-2xl border-2 transition-all bg-white ${
+                        isSelected
+                          ? "border-[#ff5a1f] shadow-md shadow-[#ff5a1f]/10"
+                          : "border-gray-200 hover:border-gray-300 shadow-sm"
+                      }`}
+                    >
+                      <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="space-y-1 flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h3 className="text-sm sm:text-base font-black text-gray-900 uppercase tracking-tight">
+                              {ticket.name.replace(/_/g, " ")}
+                            </h3>
+                            <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                              hasPerk
+                                ? "bg-orange-50 text-[#ff5a1f] border-orange-200"
+                                : (preset?.badgeColor || "bg-gray-100 text-gray-700 border-gray-200")
+                            }`}>
+                              {hasPerk ? `Includes ${perkDuration}-Min Sim` : (preset?.badge || "Standard Pass")}
                             </span>
-                            <div>
-                              <span className="text-sm font-black text-gray-900 tracking-tight flex items-center gap-2">
-                                Participant {participantNumber} {quantity > 1 ? `of ${quantity}` : ""}
-                              </span>
-                              {!isOpen && (
-                                <p className="text-[11px] text-gray-500 font-medium">
-                                  {isParticipantComplete 
-                                    ? participantSlots.map(ps => `${ps.selection.simName} (${ps.selection.slotLabel})`).join(", ")
-                                    : "Tap to select simulator & slot"}
-                                </p>
-                              )}
-                            </div>
                           </div>
-
-                          <div className="flex items-center gap-2.5">
-                            {isParticipantComplete ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-green-50 text-green-700 border border-green-200 shadow-sm">
-                                <span>✓</span> Confirmed
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-300 shadow-sm">
-                                <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping"></span> Slot Pending
-                              </span>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-base font-black text-[#ff5a1f]">₹{ticket.price}</span>
+                            <span className="text-[11px] font-semibold text-gray-500">
+                              {isTwoHours ? "per person for 2 hours" : "per person per hour"}
+                            </span>
+                          </div>
+                          {(ticket.description || preset?.tagline) && (
+                            <p className="text-xs text-gray-500 leading-snug">
+                              {ticket.description || preset?.tagline}
+                            </p>
+                          )}
+                          <div className="flex items-center gap-3 pt-0.5 flex-wrap">
+                            {filteredBenefits.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setExpandedBenefitsByTicket(prev => ({ ...prev, [ticket.id]: !prev[ticket.id] }))}
+                                className="text-[11px] font-bold text-[#ff5a1f] hover:underline"
+                              >
+                                {isDetailsOpen ? "Hide details ▲" : "What's included ▼"}
+                              </button>
                             )}
-
-                            {/* Chevron Toggle */}
-                            <div className={`w-6 h-6 rounded-full flex items-center justify-center bg-white border border-gray-200 text-gray-500 transition-transform duration-200 ${isOpen ? 'rotate-180 bg-gray-100' : ''}`}>
-                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 9l-7 7-7-7" />
-                              </svg>
-                            </div>
+                            {date && time && blocked && (
+                              <span className="text-[11px] font-bold text-red-500">Unavailable for this slot</span>
+                            )}
+                            {date && time && !blocked && maxCap === 0 && (
+                              <span className="text-[11px] font-bold text-red-500">Sold out for this slot</span>
+                            )}
+                            {date && time && !blocked && maxCap > 0 && maxCap <= 5 && (
+                              <span className="text-[11px] font-bold text-[#ff5a1f]">Only {maxCap} left</span>
+                            )}
                           </div>
                         </div>
 
-                        {/* Collapsible Participant Sessions Body */}
-                        {isOpen && (
-                          <div className="space-y-5 pt-3 border-t border-gray-200/80 animate-in fade-in slide-in-from-top-1 duration-200">
-                            {participantSlots.map(({ globalIndex, sessionIndex, selection }) => (
-                              <div key={globalIndex} className="space-y-4">
-                                {requiredSlotsPerTicket > 1 && (
-                                  <div className="flex items-center justify-between pb-1">
-                                    <span className="text-xs font-bold uppercase tracking-wider text-gray-700">
-                                      Session {sessionIndex + 1} (30 Minutes)
-                                    </span>
-                                    <span className="text-[11px] font-bold text-[#ff5a1f]">
-                                      {selection.simName 
-                                        ? `${selection.simName} • ${selection.slotLabel || "Slot Pending"}` 
-                                        : "Simulator & Slot Pending"}
-                                    </span>
-                                  </div>
-                                )}
+                        <div className="shrink-0">
+                          {qty === 0 ? (
+                            <button
+                              type="button"
+                              disabled={disabledAdd}
+                              onClick={() => setTicketQty(ticket, 1)}
+                              className={`px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider border-2 transition-all flex items-center gap-1.5 ${
+                                disabledAdd
+                                  ? "border-gray-200 bg-gray-50 text-gray-300 cursor-not-allowed"
+                                  : "border-[#ff5a1f] text-[#ff5a1f] hover:bg-[#ff5a1f] hover:text-white shadow-xs"
+                              }`}
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              Add
+                            </button>
+                          ) : (
+                            <div className="flex border-2 border-[#ff5a1f] w-28 rounded-xl overflow-hidden bg-white shadow-xs">
+                              <button
+                                type="button"
+                                className="w-9 h-10 flex items-center justify-center font-black text-[#ff5a1f] hover:bg-orange-50 transition-colors"
+                                onClick={() => setTicketQty(ticket, qty - 1)}
+                              >-</button>
+                              <div className="flex-1 h-10 flex items-center justify-center text-sm font-black text-gray-900 border-l border-r border-orange-200">
+                                {qty}
+                              </div>
+                              <button
+                                type="button"
+                                disabled={qty >= maxCap}
+                                className={`w-9 h-10 flex items-center justify-center font-black transition-colors ${
+                                  qty >= maxCap
+                                    ? "text-gray-300 cursor-not-allowed bg-gray-50"
+                                    : "text-[#ff5a1f] hover:bg-orange-50"
+                                }`}
+                                onClick={() => setTicketQty(ticket, qty + 1)}
+                              >+</button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
 
-                                {/* Simulator Visual Selection Grid */}
-                                <div>
-                                  <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
-                                    Select Simulator for Participant {participantNumber} {requiredSlotsPerTicket > 1 ? `(Session #${sessionIndex + 1})` : ""} *
-                                  </label>
-                                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-56 overflow-y-auto pr-1">
-                                    {simulators.filter((sim) => {
-                                      const rawAllowed = (selectedTicket as any)?.allowed_simulators;
-                                      if (!rawAllowed || typeof rawAllowed !== "string" || !rawAllowed.trim()) return true;
-                                      try {
-                                        const parsed = JSON.parse(rawAllowed);
-                                        if (Array.isArray(parsed)) {
-                                          return parsed.map((n: any) => String(n).trim().toLowerCase()).includes(sim.name.trim().toLowerCase());
-                                        }
-                                      } catch {}
-                                      return true;
-                                    }).map((sim) => {
-                                      const isSelected = selection.simName === sim.name;
-                                      return (
-                                        <div
-                                          key={sim.id}
-                                          onClick={() => {
-                                            setSimSelections(prev => {
-                                              const next = [...prev];
-                                              next[globalIndex] = { ...next[globalIndex], simName: sim.name };
-                                              return next;
-                                            });
-                                          }}
-                                          className={`cursor-pointer rounded-xl overflow-hidden border-2 transition-all p-2 flex flex-col justify-between group ${
-                                            isSelected 
-                                              ? "border-[#ff5a1f] bg-orange-50/40 shadow-sm ring-2 ring-[#ff5a1f]/10" 
-                                              : "border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/50"
-                                          }`}
-                                        >
-                                          <div className="w-full aspect-[4/3] rounded-lg overflow-hidden bg-gray-100 relative mb-2 flex items-center justify-center">
-                                            <img 
-                                              src={sim.image} 
-                                              alt={sim.name} 
-                                              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                                            />
-                                            <span className="absolute top-1.5 left-1.5 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-black/60 text-white backdrop-blur-sm">
-                                              {sim.category}
-                                            </span>
-                                            {isSelected && (
-                                              <div className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#ff5a1f] text-white flex items-center justify-center font-black text-xs shadow-sm">
-                                                ✓
-                                              </div>
-                                            )}
+                      {/* Expandable Benefits */}
+                      {isDetailsOpen && (
+                        <div className="px-4 pb-4 pt-2 border-t border-gray-100 space-y-1.5 text-xs text-gray-700 animate-in fade-in duration-150">
+                          <ul className="space-y-1.5">
+                            {filteredBenefits.map((line, idx) => {
+                              const showExcl = isParticipantType && idx === 0 && Boolean(exclusionNotice);
+                              return (
+                                <li key={idx} className="space-y-0.5">
+                                  <div className="flex items-start gap-2">
+                                    <Check className="w-3.5 h-3.5 text-green-600 shrink-0 mt-0.5" />
+                                    <span>{line}</span>
+                                  </div>
+                                  {showExcl && (
+                                    <p className="text-[11px] font-semibold text-[#d00000] ml-5 leading-snug">
+                                      {exclusionNotice}
+                                    </p>
+                                  )}
+                                </li>
+                              );
+                            })}
+                            {preset?.restrictions?.map((r, idx) => (
+                              <li key={idx} className="flex items-start gap-2 text-amber-700 font-medium bg-amber-50 p-2 rounded-lg border border-amber-200/60 mt-1">
+                                <span className="shrink-0 font-bold">⚠️</span>
+                                <span>{r}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {/* Inline VIP Simulator Perk Selection for this ticket */}
+                      {hasPerk && qty > 0 && (
+                        <div className="px-4 pb-4 pt-3 border-t border-orange-100 bg-orange-50/20 space-y-4 rounded-b-2xl">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="w-6 h-6 rounded-full bg-[#ff5a1f]/15 text-[#ff5a1f] flex items-center justify-center font-bold text-xs">★</span>
+                              <div>
+                                <h4 className="text-xs font-black text-gray-900">
+                                  VIP Perk: {ticket.perk_title || `${perkDuration}-Min Havoc Sim Podium Session`}
+                                </h4>
+                                <p className="text-[11px] text-gray-500">
+                                  Mandatory simulator selection for {qty} {qty === 1 ? "participant" : "participants"}.
+                                </p>
+                              </div>
+                            </div>
+                            {!ticketSimsComplete ? (
+                              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-red-50 text-red-600 border border-red-200 animate-pulse w-fit">
+                                ● Selection Pending
+                              </span>
+                            ) : (
+                              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-green-50 text-green-700 border border-green-200 w-fit">
+                                ✓ Slots Confirmed
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="space-y-3">
+                            {Array.from({ length: qty }, (_, participantIndex) => {
+                              const participantNumber = participantIndex + 1;
+                              const participantSlots = Array.from({ length: reqSlots }, (__, sIdx) => {
+                                const globalIndex = participantIndex * reqSlots + sIdx;
+                                return {
+                                  globalIndex,
+                                  sessionIndex: sIdx,
+                                  selection: simSelections[globalIndex] || { simName: "", slotLabel: "" }
+                                };
+                              });
+                              const isParticipantComplete = participantSlots.every(ps => Boolean(ps.selection.simName && ps.selection.slotLabel));
+                              const openKey = `${ticket.id}-${participantIndex}`;
+                              const isOpen = openParticipantsByTicket[openKey] !== undefined ? Boolean(openParticipantsByTicket[openKey]) : participantIndex === 0;
+
+                              return (
+                                <div
+                                  key={participantIndex}
+                                  className={`rounded-xl border transition-all bg-white ${
+                                    isOpen
+                                      ? "border-orange-200 p-3.5 space-y-4 shadow-xs"
+                                      : isParticipantComplete
+                                        ? "border-green-200 p-3"
+                                        : "border-gray-200 p-3"
+                                  }`}
+                                >
+                                  <div
+                                    onClick={() => toggleParticipantCard(ticket.id, participantIndex)}
+                                    className="flex items-center justify-between cursor-pointer select-none"
+                                  >
+                                    <div className="flex items-center gap-2">
+                                      <span className="w-6 h-6 rounded-full bg-[#0d1b2a] text-white flex items-center justify-center text-[11px] font-bold">
+                                        {participantNumber}
+                                      </span>
+                                      <div>
+                                        <span className="text-xs font-black text-gray-900">
+                                          Participant {participantNumber} {qty > 1 ? `of ${qty}` : ""}
+                                        </span>
+                                        {!isOpen && (
+                                          <p className="text-[10px] text-gray-500 font-medium">
+                                            {isParticipantComplete
+                                              ? participantSlots.map(ps => `${ps.selection.simName} (${ps.selection.slotLabel})`).join(", ")
+                                              : "Tap to select simulator & slot"}
+                                          </p>
+                                        )}
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                      {isParticipantComplete ? (
+                                        <span className="text-[10px] font-bold bg-green-50 text-green-700 border border-green-200 px-2 py-0.5 rounded-full">✓ Confirmed</span>
+                                      ) : (
+                                        <span className="text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-300 px-2 py-0.5 rounded-full">Pending</span>
+                                      )}
+                                      <svg className={`w-3.5 h-3.5 text-gray-500 transition-transform ${isOpen ? "rotate-180" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 9l-7 7-7-7" />
+                                      </svg>
+                                    </div>
+                                  </div>
+
+                                  {isOpen && (
+                                    <div className="space-y-4 pt-3 border-t border-gray-100">
+                                      {participantSlots.map(({ globalIndex, sessionIndex, selection }) => (
+                                        <div key={globalIndex} className="space-y-3">
+                                          {reqSlots > 1 && (
+                                            <div className="flex items-center justify-between text-[11px] font-bold">
+                                              <span className="uppercase tracking-wider text-gray-700">Session {sessionIndex + 1} (30 Mins)</span>
+                                              <span className="text-[#ff5a1f]">{selection.simName ? `${selection.simName} • ${selection.slotLabel || "Slot Pending"}` : "Pending"}</span>
+                                            </div>
+                                          )}
+
+                                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-52 overflow-y-auto pr-1">
+                                            {simulators.filter((sim) => {
+                                              const rawAllowed = (ticket as any)?.allowed_simulators;
+                                              if (!rawAllowed || typeof rawAllowed !== "string" || !rawAllowed.trim()) return true;
+                                              try {
+                                                const parsed = JSON.parse(rawAllowed);
+                                                if (Array.isArray(parsed)) {
+                                                  return parsed.map((n: any) => String(n).trim().toLowerCase()).includes(sim.name.trim().toLowerCase());
+                                                }
+                                              } catch {}
+                                              return true;
+                                            }).map((sim) => {
+                                              const isSimSel = selection.simName === sim.name;
+                                              return (
+                                                <div
+                                                  key={sim.id}
+                                                  onClick={() => {
+                                                    setSimSelectionsByTicket(prev => {
+                                                      const arr = [...(prev[ticket.id] || [])];
+                                                      while (arr.length <= globalIndex) arr.push({ simName: "", slotLabel: "" });
+                                                      arr[globalIndex] = { ...arr[globalIndex], simName: sim.name };
+                                                      return { ...prev, [ticket.id]: arr };
+                                                    });
+                                                  }}
+                                                  className={`cursor-pointer rounded-xl overflow-hidden border-2 transition-all p-1.5 flex flex-col justify-between group ${
+                                                    isSimSel
+                                                      ? "border-[#ff5a1f] bg-orange-50/40 ring-2 ring-[#ff5a1f]/10"
+                                                      : "border-gray-200 bg-white hover:border-gray-300"
+                                                  }`}
+                                                >
+                                                  <div className="w-full aspect-[4/3] rounded-lg overflow-hidden bg-gray-100 relative mb-1.5">
+                                                    <img src={sim.image} alt={sim.name} className="w-full h-full object-cover" />
+                                                    <span className="absolute top-1 left-1 text-[8px] font-bold uppercase px-1.5 py-0.5 rounded bg-black/60 text-white">{sim.category}</span>
+                                                    {isSimSel && (
+                                                      <div className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[#ff5a1f] text-white flex items-center justify-center font-black text-[10px]">✓</div>
+                                                    )}
+                                                  </div>
+                                                  <h5 className="text-[11px] font-bold text-gray-900 line-clamp-1">{sim.name}</h5>
+                                                </div>
+                                              );
+                                            })}
                                           </div>
-                                          <div>
-                                            <h5 className="text-xs font-bold text-gray-900 line-clamp-1 group-hover:text-[#ff5a1f] transition-colors">{sim.name}</h5>
-                                            <p className="text-[10px] text-gray-500 line-clamp-1 mt-0.5">{sim.tagline}</p>
-                                          </div>
+
+                                          {!time ? (
+                                            <div className="p-2.5 rounded-lg bg-gray-50 border border-gray-200 text-center text-[11px] text-gray-500 font-medium">
+                                              Select your visit time slot above first.
+                                            </div>
+                                          ) : (
+                                            <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-1 bg-gray-50/60 rounded-lg border border-gray-200/80">
+                                              {availableSimSlots.map((slot) => {
+                                                const isSlotSel = selection.slotLabel === slot.label;
+                                                const isSlotTakenBySameParticipant = participantSlots.some(
+                                                  ps => ps.globalIndex !== globalIndex && ps.selection.slotLabel === slot.label
+                                                );
+                                                const isTakenByAnother = Object.entries(simSelectionsByTicket).some(([tidStr, arr]) =>
+                                                  arr.some((s, idx) =>
+                                                    !(Number(tidStr) === ticket.id && idx === globalIndex) &&
+                                                    s.simName === selection.simName &&
+                                                    selection.simName &&
+                                                    s.slotLabel === slot.label
+                                                  )
+                                                );
+                                                const takenForThisSim = takenSimSlots[selection.simName] || [];
+                                                const isTakenInDb = takenForThisSim.includes(slot.label);
+                                                const isSlotDisabled = isSlotTakenBySameParticipant || isTakenByAnother || isTakenInDb;
+
+                                                return (
+                                                  <button
+                                                    key={slot.label}
+                                                    type="button"
+                                                    disabled={isSlotDisabled}
+                                                    onClick={() => {
+                                                      setSimSelectionsByTicket(prev => {
+                                                        const arr = [...(prev[ticket.id] || [])];
+                                                        while (arr.length <= globalIndex) arr.push({ simName: "", slotLabel: "" });
+                                                        arr[globalIndex] = { ...arr[globalIndex], slotLabel: slot.label };
+                                                        return { ...prev, [ticket.id]: arr };
+                                                      });
+                                                    }}
+                                                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all border ${
+                                                      isSlotSel
+                                                        ? "bg-[#ff5a1f] text-white border-[#ff5a1f] shadow-xs"
+                                                        : isTakenInDb
+                                                          ? "bg-red-50 text-red-400 border-red-200 cursor-not-allowed opacity-60 line-through"
+                                                          : isSlotTakenBySameParticipant
+                                                            ? "bg-amber-50 text-amber-500 border-amber-200 cursor-not-allowed opacity-60 line-through"
+                                                            : isTakenByAnother
+                                                              ? "bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed opacity-50 line-through"
+                                                              : "bg-white text-gray-700 border-gray-200 hover:border-gray-300"
+                                                    }`}
+                                                  >
+                                                    {slot.label}
+                                                  </button>
+                                                );
+                                              })}
+                                            </div>
+                                          )}
                                         </div>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-
-                                {/* Simulator Time Slot Pill Buttons */}
-                                <div className="pt-2 border-t border-gray-200/60">
-                                  <div className="flex items-center justify-between mb-2">
-                                    <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider">
-                                      Select Simulator Slot for Participant {participantNumber} {requiredSlotsPerTicket > 1 ? `(Slot ${sessionIndex + 1} of ${requiredSlotsPerTicket})` : ""} *
-                                    </label>
-                                    <span className="text-[11px] text-gray-500 font-semibold">
-                                      {time ? `Available after ${time.split("-")[1] || time}` : "Select visit time slot first"}
-                                    </span>
-                                  </div>
-
-                                  {!time ? (
-                                    <div className="p-3 rounded-xl bg-white border border-gray-200 text-center text-xs text-gray-500 font-medium">
-                                      Please select your Funzone time slot above first to view available simulator slots.
-                                    </div>
-                                  ) : availableSimSlots.length === 0 ? (
-                                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-center text-xs text-amber-800 font-medium">
-                                      No simulator slots available after your selected time slot ({time}).
-                                    </div>
-                                  ) : (
-                                    <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto p-1 bg-white rounded-xl border border-gray-200/80">
-                                      {availableSimSlots.map((slot) => {
-                                        const isSelected = selection.slotLabel === slot.label;
-                                        
-                                        // 1. Conflict Check: Same participant cannot be in two simulators at the SAME time slot
-                                        const isSlotTakenBySameParticipant = participantSlots.some(ps => 
-                                          ps.globalIndex !== globalIndex && 
-                                          ps.selection.slotLabel === slot.label
-                                        );
-
-                                        // 2. Conflict Check: Disallow picking the EXACT same simulator rig at the exact same 30-min slot by another participant
-                                        const isTakenByAnotherParticipant = simSelections.some((s, idx) => 
-                                          idx !== globalIndex && 
-                                          s.simName === selection.simName && 
-                                          s.slotLabel === slot.label
-                                        );
-
-                                        // 3. Database check: Already booked in Havoc Sim Podium database
-                                        const takenForThisSim = takenSimSlots[selection.simName] || [];
-                                        const isTakenInDb = takenForThisSim.includes(slot.label);
-
-                                        const isDisabled = isSlotTakenBySameParticipant || isTakenByAnotherParticipant || isTakenInDb;
-
-                                        return (
-                                          <button
-                                            key={slot.label}
-                                            type="button"
-                                            disabled={isDisabled}
-                                            onClick={() => {
-                                              setSimSelections(prev => {
-                                                const next = [...prev];
-                                                next[globalIndex] = { ...next[globalIndex], slotLabel: slot.label };
-                                                return next;
-                                              });
-                                            }}
-                                            className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all border ${
-                                              isSelected
-                                                ? "bg-[#ff5a1f] text-white border-[#ff5a1f] shadow-sm shadow-[#ff5a1f]/30 scale-[1.02]"
-                                                : isTakenInDb
-                                                  ? "bg-red-50 text-red-400 border-red-200 cursor-not-allowed opacity-60 line-through"
-                                                  : isSlotTakenBySameParticipant
-                                                    ? "bg-amber-50 text-amber-500 border-amber-200 cursor-not-allowed opacity-60 line-through"
-                                                    : isTakenByAnotherParticipant
-                                                      ? "bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed opacity-50 line-through"
-                                                      : "bg-white text-gray-700 border-gray-200 hover:border-gray-300 hover:bg-gray-50"
-                                            }`}
-                                            title={
-                                              isTakenInDb
-                                                ? "Already booked on Havoc Sim Podium"
-                                                : isSlotTakenBySameParticipant
-                                                  ? `Participant ${participantNumber} already has another session at ${slot.label}`
-                                                  : isTakenByAnotherParticipant
-                                                    ? "Already chosen for this simulator by another participant"
-                                                    : undefined
-                                            }
-                                          >
-                                            {slot.label}
-                                          </button>
-                                        );
-                                      })}
+                                      ))}
                                     </div>
                                   )}
                                 </div>
-                              </div>
-                            ))}
+                              );
+                            })}
                           </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Summary Box */}
-                {time && simSelections.length > 0 && (
-                  <div className="p-3.5 rounded-xl bg-orange-50/60 border border-orange-200/80 text-xs text-gray-700 space-y-1.5">
-                    <span className="font-bold text-gray-900 block flex items-center justify-between">
-                      <span>🏆 Simulator Reservations Summary:</span>
-                      {allSimsSelected ? (
-                        <span className="text-green-600 font-bold">✓ All Slots Confirmed</span>
-                      ) : (
-                        <span className="text-red-500 font-bold">Pending selections required</span>
-                      )}
-                    </span>
-                    {Array.from({ length: quantity }, (_, pIdx) => {
-                      const pNum = pIdx + 1;
-                      const pSelections = simSelections.slice(pIdx * requiredSlotsPerTicket, (pIdx + 1) * requiredSlotsPerTicket);
-                      return (
-                        <div key={pIdx} className="flex flex-col sm:flex-row sm:justify-between sm:items-center text-gray-600 border-t border-orange-100 pt-1">
-                          <span>Participant {pNum}: {pSelections.map(s => s.simName).join(" & ")}</span>
-                          <span className="font-bold text-[#ff5a1f]">
-                            {pSelections.every(s => s.slotLabel) 
-                              ? pSelections.map(s => s.slotLabel).join(" • ")
-                              : <span className="text-red-500 font-semibold">Slot Pending</span>
-                            }
-                          </span>
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-            )}
+
+              {!date || !time ? (
+                <p className="text-xs text-gray-500 font-medium">
+                  Select a date and time slot above to start adding passes.
+                </p>
+              ) : null}
+            </div>
 
             {/* Dynamic Add-Ons Section (e.g. Excavator Activities) */}
-            {Boolean(type && date && time && availableAddons.length > 0) && (
+            {Boolean(totalTicketCount > 0 && date && time && availableAddons.length > 0) && (
               <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-amber-50/70 via-orange-50/40 to-white border border-amber-200/90 shadow-sm space-y-3.5 animate-in fade-in slide-in-from-top-2 duration-300">
                 <div className="flex items-center justify-between border-b border-amber-100 pb-2.5">
                   <div className="flex items-center gap-2">
@@ -1081,7 +1094,7 @@ export default function BookingProductPage({ params }: { params: Promise<{ month
                 <div className="space-y-3 pt-1">
                   {availableAddons.map((addon) => {
                     const isSelected = !!selectedAddons[addon.id]?.selected;
-                    const addonQty = selectedAddons[addon.id]?.quantity || quantity;
+                    const addonQty = selectedAddons[addon.id]?.quantity || totalTicketCount;
 
                     return (
                       <div
@@ -1091,21 +1104,21 @@ export default function BookingProductPage({ params }: { params: Promise<{ month
                             ...prev,
                             [addon.id]: {
                               selected: !isSelected,
-                              quantity: Math.min(prev[addon.id]?.quantity || quantity, quantity)
+                              quantity: Math.min(prev[addon.id]?.quantity || totalTicketCount, totalTicketCount)
                             }
                           }));
                         }}
                         className={`p-3.5 sm:p-4 rounded-xl border transition-all duration-200 cursor-pointer ${
                           isSelected
-                            ? 'bg-orange-50/90 border-[#ff5a1f] shadow-md shadow-orange-500/10 ring-1 ring-[#ff5a1f]'
-                            : 'bg-white border-gray-200 hover:border-orange-300 shadow-sm'
+                            ? "bg-orange-50/90 border-[#ff5a1f] shadow-md shadow-orange-500/10 ring-1 ring-[#ff5a1f]"
+                            : "bg-white border-gray-200 hover:border-orange-300 shadow-sm"
                         }`}
                       >
                         <div className="flex items-start gap-3">
                           <input
                             type="checkbox"
                             checked={isSelected}
-                            onChange={() => {}} // toggled by parent div
+                            onChange={() => {}}
                             className="mt-1 w-4 h-4 rounded border-gray-300 text-[#ff5a1f] focus:ring-[#ff5a1f] cursor-pointer accent-[#ff5a1f]"
                           />
                           <div className="flex-1 min-w-0">
@@ -1131,16 +1144,15 @@ export default function BookingProductPage({ params }: { params: Promise<{ month
                           </div>
                         </div>
 
-                        {/* Quantity Counter for this Add-on */}
                         {isSelected && (
-                          <div 
+                          <div
                             className="mt-3 pt-2.5 border-t border-orange-200/70 flex items-center justify-between animate-in fade-in duration-150"
                             onClick={(e) => e.stopPropagation()}
                           >
                             <div className="flex items-center gap-1.5">
                               <span className="text-xs font-bold text-gray-700">Add-on Quantity:</span>
                               <span className="text-[10px] font-semibold text-gray-400">
-                                (Max {quantity} {quantity === 1 ? 'pass' : 'passes'})
+                                (Max {totalTicketCount} {totalTicketCount === 1 ? "pass" : "passes"})
                               </span>
                             </div>
                             <div className="flex border border-orange-300 w-28 rounded-lg overflow-hidden bg-white shadow-sm">
@@ -1162,19 +1174,19 @@ export default function BookingProductPage({ params }: { params: Promise<{ month
                               </div>
                               <button
                                 type="button"
-                                disabled={addonQty >= quantity}
+                                disabled={addonQty >= totalTicketCount}
                                 className={`w-8 h-8 flex items-center justify-center font-bold transition-colors ${
-                                  addonQty >= quantity
-                                    ? 'text-gray-300 cursor-not-allowed bg-gray-50'
-                                    : 'text-gray-600 hover:text-[#ff5a1f] hover:bg-orange-50'
+                                  addonQty >= totalTicketCount
+                                    ? "text-gray-300 cursor-not-allowed bg-gray-50"
+                                    : "text-gray-600 hover:text-[#ff5a1f] hover:bg-orange-50"
                                 }`}
                                 onClick={() => {
-                                  if (addonQty < quantity) {
+                                  if (addonQty < totalTicketCount) {
                                     setSelectedAddons(prev => ({
                                       ...prev,
                                       [addon.id]: {
                                         selected: true,
-                                        quantity: Math.min(addonQty + 1, quantity)
+                                        quantity: Math.min(addonQty + 1, totalTicketCount)
                                       }
                                     }));
                                   }
@@ -1190,73 +1202,97 @@ export default function BookingProductPage({ params }: { params: Promise<{ month
               </div>
             )}
 
-            <div className="pt-6">
-              <button 
+            <div className="pt-4 space-y-3">
+              {addedBannerCount !== null && (
+                <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-3 animate-in fade-in">
+                  <span className="text-xs font-bold text-emerald-800">
+                    ✓ Added {addedBannerCount} {addedBannerCount === 1 ? "item" : "items"} to your cart!
+                  </span>
+                  <Link
+                    href="/cart"
+                    className="text-xs font-black text-emerald-700 hover:text-emerald-900 underline whitespace-nowrap"
+                  >
+                    View Cart →
+                  </Link>
+                </div>
+              )}
+
+              <button
                 onClick={() => {
-                  if (selectedTicket) {
-                    // Cleanly format simulator names and slots per participant
-                    const combinedSimNames = simSelections.length === 1 
-                      ? simSelections[0].simName 
-                      : simSelections.map((s, i) => {
-                          const pNum = Math.floor(i / requiredSlotsPerTicket) + 1;
-                          return quantity > 1 ? `#${i+1} (P${pNum}): ${s.simName}` : `#${i+1}: ${s.simName}`;
+                  if (!canSubmit) return;
+                  let addedTotal = 0;
+
+                  // 1. Add each selected ticket type to cart
+                  selectedTicketsList.forEach(({ ticket, quantity: qty }) => {
+                    const hasPerk = ticketHasSimPerk(ticket);
+                    const reqSlots = getTicketRequiredSlots(ticket);
+                    const sels = simSelectionsByTicket[ticket.id] || [];
+
+                    const combinedSimNames = sels.length === 1
+                      ? sels[0].simName
+                      : sels.map((s, i) => {
+                          const pNum = Math.floor(i / reqSlots) + 1;
+                          return qty > 1 ? `#${i + 1} (P${pNum}): ${s.simName}` : `#${i + 1}: ${s.simName}`;
                         }).join(" | ");
 
-                    const combinedSimSlots = simSelections.length === 1
-                      ? simSelections[0].slotLabel
-                      : simSelections.map((s, i) => {
-                          const pNum = Math.floor(i / requiredSlotsPerTicket) + 1;
-                          return quantity > 1 
-                            ? `#${i+1} (P${pNum} - ${s.simName}): ${s.slotLabel}` 
-                            : `#${i+1} (${s.simName}): ${s.slotLabel}`;
+                    const combinedSimSlots = sels.length === 1
+                      ? sels[0].slotLabel
+                      : sels.map((s, i) => {
+                          const pNum = Math.floor(i / reqSlots) + 1;
+                          return qty > 1
+                            ? `#${i + 1} (P${pNum} - ${s.simName}): ${s.slotLabel}`
+                            : `#${i + 1} (${s.simName}): ${s.slotLabel}`;
                         }).join(" • ");
 
-                    // 1. Add base pass to cart
                     addItem({
                       id: Math.random().toString(36).substring(7),
-                      type,
+                      type: ticket.name,
                       date,
                       timeSlot: time,
-                      quantity,
-                      price: basePrice,
-                      ticketId: selectedTicket.id,
-                      simulatorName: hasSimPerk ? combinedSimNames : undefined,
-                      simulatorSlot: hasSimPerk ? combinedSimSlots : undefined
+                      quantity: qty,
+                      price: ticket.price,
+                      ticketId: ticket.id,
+                      simulatorName: hasPerk ? combinedSimNames : undefined,
+                      simulatorSlot: hasPerk ? combinedSimSlots : undefined,
                     });
+                    addedTotal += qty;
+                  });
 
-                    // 2. Add selected add-on(s) to cart with matching date & slot, strictly capped to pass quantity
-                    availableAddons.forEach(addon => {
-                      const sel = selectedAddons[addon.id];
-                      if (sel?.selected && addon.ticket_id) {
-                        const finalAddonQty = Math.min(sel.quantity || quantity, quantity);
-                        addItem({
-                          id: Math.random().toString(36).substring(7),
-                          type: addon.name,
-                          date,
-                          timeSlot: time,
-                          quantity: finalAddonQty,
-                          price: addon.price,
-                          ticketId: addon.ticket_id
-                        });
-                      }
-                    });
+                  // 2. Add selected add-on(s) capped to total ticket count
+                  availableAddons.forEach(addon => {
+                    const sel = selectedAddons[addon.id];
+                    if (sel?.selected && addon.ticket_id) {
+                      const finalAddonQty = Math.min(sel.quantity || totalTicketCount, totalTicketCount);
+                      addItem({
+                        id: Math.random().toString(36).substring(7),
+                        type: addon.name,
+                        date,
+                        timeSlot: time,
+                        quantity: finalAddonQty,
+                        price: addon.price,
+                        ticketId: addon.ticket_id,
+                      });
+                      addedTotal += finalAddonQty;
+                    }
+                  });
 
-                    // Clear selected add-ons after adding
-                    setSelectedAddons({});
-                  }
+                  setTicketQuantities({});
+                  setSimSelectionsByTicket({});
+                  setSelectedAddons({});
+                  setAddedBannerCount(addedTotal);
                 }}
                 disabled={!canSubmit}
                 className={`w-full font-bold py-4 rounded-xl transition-all shadow-md text-sm tracking-wider uppercase ${
-                  !canSubmit 
-                    ? 'bg-gray-200 text-gray-400 cursor-not-allowed shadow-none' 
-                    : 'bg-[#ff5a1f] hover:bg-[#e04812] text-white shadow-lg shadow-[#ff5a1f]/20 hover:-translate-y-0.5'
+                  !canSubmit
+                    ? "bg-gray-200 text-gray-400 cursor-not-allowed shadow-none"
+                    : "bg-[#ff5a1f] hover:bg-[#e04812] text-white shadow-lg shadow-[#ff5a1f]/20 hover:-translate-y-0.5"
                 }`}
               >
-                {!allSimsSelected 
-                  ? "Select All Participant Slots" 
-                  : Object.values(selectedAddons).some(a => a.selected)
-                    ? "Add Pass & Add-on to Cart"
-                    : "Add to Cart"
+                {totalTicketCount === 0
+                  ? "Select Passes to Add"
+                  : !allSimsSelected
+                    ? "Select All Participant Slots"
+                    : `Add ${totalTicketCount} ${totalTicketCount === 1 ? "Pass" : "Passes"} to Cart • ₹${totalPrice.toFixed(2)}`
                 }
               </button>
             </div>
@@ -1305,7 +1341,7 @@ export default function BookingProductPage({ params }: { params: Promise<{ month
               {dbTickets.map((t) => {
                 const key = t.name.toUpperCase();
                 const defaultInfo = TICKET_BENEFITS[key];
-                const isCurrent = type.toUpperCase() === key;
+                const isCurrent = (ticketQuantities[t.id] || 0) > 0;
                 const hasPerk = t.has_simulator_perk === 1;
 
                 // Title & Tagline
@@ -1414,7 +1450,9 @@ export default function BookingProductPage({ params }: { params: Promise<{ month
                       <button
                         type="button"
                         onClick={() => {
-                          setType(t.name);
+                          if ((ticketQuantities[t.id] || 0) === 0) {
+                            setTicketQty(t, 1);
+                          }
                           setIsGuideModalOpen(false);
                         }}
                         className={`w-full py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 ${
@@ -1423,7 +1461,7 @@ export default function BookingProductPage({ params }: { params: Promise<{ month
                             : "bg-[#0d1b2a] hover:bg-[#ff5a1f] text-white"
                         }`}
                       >
-                        {isCurrent ? "✓ Currently Selected" : `Select ${title}`}
+                        {isCurrent ? `✓ Added (${ticketQuantities[t.id]})` : `Add ${title}`}
                       </button>
                     </div>
                   </div>

@@ -97,6 +97,8 @@ export async function POST(req: NextRequest) {
           ? Math.round(baseAmount * 1.18)
           : 0;
 
+      const depositAmount = Number(b.deposit_amount || 0);
+
       return {
         id: b.id,
         order_number: b.order_number || b.id,
@@ -106,9 +108,11 @@ export async function POST(req: NextRequest) {
         ticket_name: b.ticket_name || "RC Drift Session",
         ticket_price: b.ticket_price || 0,
         total_amount: effectiveAmount,
+        deposit_amount: depositAmount,
         payment_status: b.payment_status || "Unpaid",
         fulfillment_status: b.fulfillment_status || "Unfulfilled",
         payment_ref: b.payment_ref || null,
+        tags: b.tags || null,
         simulator_name: b.simulator_name || null,
         simulator_slot: b.simulator_slot || null,
         slot_color: b.slot_color || null,
@@ -120,7 +124,11 @@ export async function POST(req: NextRequest) {
       (s) => (s.payment_status || "").toLowerCase() !== "paid"
     );
 
-    const totalDue = unpaidSessions.reduce((sum, s) => sum + s.total_amount, 0);
+    const totalDue = unpaidSessions.reduce((sum, s) => {
+      const isPartial = (s.payment_status || "").toLowerCase() === "partially paid";
+      const due = isPartial ? Math.max(0, s.total_amount - Number(s.deposit_amount || 0)) : s.total_amount;
+      return sum + due;
+    }, 0);
 
     const customerName =
       formattedSessions.find((b) => b.ticket_name)?.ticket_name ? (todayBookings[0]?.customer_name || "Guest Customer") : "Guest Customer";

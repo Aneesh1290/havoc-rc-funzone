@@ -1376,10 +1376,16 @@ export default function DeskCheckInModal({
                                   className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider ${
                                     allOrderPaid
                                       ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                      : orderSessions.some((s) => (s.payment_status || "").toLowerCase() === "partially paid")
+                                      ? "bg-orange-50 text-orange-700 border border-orange-200"
                                       : "bg-amber-50 text-amber-700 border border-amber-200"
                                   }`}
                                 >
-                                  {allOrderPaid ? "PAID" : "UNPAID"}
+                                  {allOrderPaid
+                                    ? "PAID"
+                                    : orderSessions.some((s) => (s.payment_status || "").toLowerCase() === "partially paid")
+                                    ? "PARTIALLY PAID"
+                                    : "UNPAID"}
                                 </span>
                               </div>
                             </div>
@@ -1453,20 +1459,38 @@ export default function DeskCheckInModal({
                                     </div>
 
                                     <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
-                                      <span className={`font-mono font-bold text-sm ${isCanceled ? "text-gray-400 line-through" : "text-gray-900"}`}>
-                                        {formatInr(session.total_amount)}
-                                      </span>
+                                      {(() => {
+                                        const isPartial = (session.payment_status || "").toLowerCase() === "partially paid";
+                                        const depositAmt = Number(session.deposit_amount || 0);
+                                        const dueAmt = isPartial ? Math.max(0, session.total_amount - depositAmt) : session.total_amount;
+                                        return (
+                                          <>
+                                            <div className="text-right leading-tight">
+                                              <span className={`font-mono font-bold text-sm ${isCanceled ? "text-gray-400 line-through" : "text-gray-900"}`}>
+                                                {formatInr(dueAmt)}
+                                              </span>
+                                              {isPartial && depositAmt > 0 && (
+                                                <div className="text-[10px] text-emerald-700 font-semibold">
+                                                  Paid {formatInr(depositAmt)} / {formatInr(session.total_amount)}
+                                                </div>
+                                              )}
+                                            </div>
 
-                                      {/* Payment Badge */}
-                                      <span
-                                        className={`text-[10px] font-bold px-2 py-0.5 rounded-md uppercase tracking-wider ${
-                                          isPaid
-                                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                            : "bg-amber-50 text-amber-700 border border-amber-200"
-                                        }`}
-                                      >
-                                        {isPaid ? "PAID" : "UNPAID"}
-                                      </span>
+                                            {/* Payment Badge */}
+                                            <span
+                                              className={`text-[10px] font-bold px-2 py-0.5 rounded-md uppercase tracking-wider ${
+                                                isPaid
+                                                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                                  : isPartial
+                                                  ? "bg-orange-50 text-orange-700 border border-orange-200"
+                                                  : "bg-amber-50 text-amber-700 border border-amber-200"
+                                              }`}
+                                            >
+                                              {isPaid ? "PAID" : isPartial ? "PARTIALLY PAID" : "UNPAID"}
+                                            </span>
+                                          </>
+                                        );
+                                      })()}
 
                                       {/* Status Badge */}
                                       <span
@@ -1870,10 +1894,16 @@ export default function DeskCheckInModal({
                               className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider ${
                                 allOrderPaid
                                   ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                  : orderSessions.some((s) => (s.payment_status || "").toLowerCase() === "partially paid")
+                                  ? "bg-orange-50 text-orange-700 border border-orange-200"
                                   : "bg-amber-50 text-amber-700 border border-amber-200"
                               }`}
                             >
-                              {allOrderPaid ? "PAID" : "UNPAID"}
+                              {allOrderPaid
+                                ? "PAID"
+                                : orderSessions.some((s) => (s.payment_status || "").toLowerCase() === "partially paid")
+                                ? "PARTIALLY PAID"
+                                : "UNPAID"}
                             </span>
                           </div>
                         </div>
@@ -2160,18 +2190,36 @@ export default function DeskCheckInModal({
                                 </div>
 
                                 <div className="flex items-center justify-between sm:justify-end gap-2">
-                                  <span className={`font-mono font-bold ${isCanceled ? "text-gray-400 line-through" : "text-gray-900"}`}>
-                                    {formatInr(session.total_amount)}
-                                  </span>
-                                  <span
-                                    className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                                      isPaid
-                                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                        : "bg-amber-50 text-amber-700 border border-amber-200"
-                                    }`}
-                                  >
-                                    {isPaid ? "PAID" : "UNPAID"}
-                                  </span>
+                                  {(() => {
+                                    const isPartial = (session.payment_status || "").toLowerCase() === "partially paid";
+                                    const depositAmt = Number(session.deposit_amount || 0);
+                                    const dueAmt = isPartial ? Math.max(0, session.total_amount - depositAmt) : session.total_amount;
+                                    return (
+                                      <>
+                                        <div className="text-right leading-tight">
+                                          <span className={`font-mono font-bold ${isCanceled ? "text-gray-400 line-through" : "text-gray-900"}`}>
+                                            {formatInr(dueAmt)}
+                                          </span>
+                                          {isPartial && depositAmt > 0 && (
+                                            <div className="text-[10px] text-emerald-700 font-semibold">
+                                              Paid {formatInr(depositAmt)} / {formatInr(session.total_amount)}
+                                            </div>
+                                          )}
+                                        </div>
+                                        <span
+                                          className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                            isPaid
+                                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                              : isPartial
+                                              ? "bg-orange-50 text-orange-700 border border-orange-200"
+                                              : "bg-amber-50 text-amber-700 border border-amber-200"
+                                          }`}
+                                        >
+                                          {isPaid ? "PAID" : isPartial ? "PARTIALLY PAID" : "UNPAID"}
+                                        </span>
+                                      </>
+                                    );
+                                  })()}
                                   <span
                                     className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
                                       isCanceled

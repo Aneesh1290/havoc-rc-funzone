@@ -1631,7 +1631,7 @@ export function getBookingsByPhone(phoneQuery: string, countryCode?: string) {
   const corePhone = digits.length > 10 ? digits.slice(-10) : digits;
   const candidates = db.prepare(`
     SELECT 
-      b.id, b.order_number, b.booking_date, b.time_slot, b.quantity, b.customer_name, b.customer_email, b.customer_phone, b.total_amount, 
+      b.id, b.order_number, b.booking_date, b.time_slot, b.quantity, b.customer_name, b.customer_email, b.customer_phone, b.total_amount, b.deposit_amount,
       b.payment_status, b.fulfillment_status, b.tags, b.simulator_name, b.simulator_slot, b.applied_coupon, b.created_at, b.payment_ref, b.icici_txn_id, b.wristband_number, b.category_wristband_number,
       COALESCE(b.order_prefix, 'PAYDUE') as order_prefix,
       COALESCE(b.reschedule_count, 0) as reschedule_count, b.rescheduled_at, b.reschedule_history,

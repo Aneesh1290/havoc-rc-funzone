@@ -499,24 +499,6 @@ export default function BookingProductPage({ params }: { params: Promise<{ month
                 />
               </picture>
             </div>
-
-            <div className="bg-white rounded-3xl p-8 shadow-sm border border-gray-100 space-y-6">
-              <h3 className="text-xl font-black font-heading text-[#ff5a1f] underline decoration-2 underline-offset-4">Important Note:</h3>
-              
-              <ul className="space-y-4 text-gray-700 text-sm list-disc pl-5">
-                <li>
-                  <strong className="text-[#0d1b2a]">Visitors</strong> are allowed entry for 1 hours only to observe the activities.<br/>
-                  Participation in any activity is strictly not permitted for visitors.
-                </li>
-                <li>
-                  <strong className="text-[#0d1b2a]">Participants</strong> are allowed to play and participate in all RC activities for 1 hours unlimited.
-                </li>
-              </ul>
-
-              <p className="text-sm text-gray-600 leading-relaxed pt-2 border-t border-gray-100">
-                <strong className="text-[#0d1b2a]">Experience unlimited excitement at Havoc Rc Funzone!</strong> Dive into our 1 hours unlimited RC Playzone, perfect for racing enthusiasts of all ages. Enjoy heart-pounding action, cutting-edge RC cars, and meticulously designed tracks that guarantee pure fun. Our state-of-the-art facilities and friendly staff ensure a memorable visit, promoting fun and safety for everyone. Don't miss out on the ultimate RC adventure this summer!
-              </p>
-            </div>
           </div>
 
           {/* Right: Booking Form */}

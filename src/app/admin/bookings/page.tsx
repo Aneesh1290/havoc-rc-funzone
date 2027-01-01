@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useMemo } from "react";
 import { Filter, Search, ChevronDown, CheckSquare, Square, Download, Trash2, AlertTriangle, Loader2, FileSpreadsheet, ShieldCheck, TrendingUp, Building2, BellRing, Banknote, RotateCcw, Link as LinkIcon, Send } from "lucide-react";
-import { fetchAllBookingsAction, deleteBookingsAction, fetchTimeSlotsAction, fetchTicketsAction, fetchCouponsAction, checkAndMarkNoShowBookingsAction, approveWaitingListOrderAction, toggleOrderReconciledAction } from "@/app/actions/tickets";
+import { fetchAllBookingsAction, deleteBookingsAction, fetchTimeSlotsAction, fetchTicketsAction, fetchCouponsAction, checkAndMarkNoShowBookingsAction, approveWaitingListOrderAction } from "@/app/actions/tickets";
 import { formatOrderNumber, formatDateTime } from "@/lib/order-utils";
 import { getSlotWristbandColor, getWristbandBadgeStyle } from "@/lib/slotColors";
 import { generateBookingsExcelReport } from "@/lib/exportBookingsReport";
@@ -359,45 +359,9 @@ export default function BookingsPage() {
   const [filterPaymentStatuses, setFilterPaymentStatuses] = useState<string[]>([]);
   const [sourceTab, setSourceTab] = useState<"all" | "district" | "waiting" | "reconciled">("all");
   const [approvingWaitingOrderId, setApprovingWaitingOrderId] = useState<number | null>(null);
-  const [togglingReconcileOrderId, setTogglingReconcileOrderId] = useState<number | null>(null);
-
-  const isStrictAdmin = Boolean(
-    sessionUser &&
-      (String(sessionUser.role || "").toLowerCase() === "administrator" ||
-        String(sessionUser.role || "").toLowerCase() === "super_admin" ||
-        String(sessionUser.role || "").toLowerCase() === "super admin" ||
-        String(sessionUser.username || "").toLowerCase() === "admin")
-  );
 
   const isReconciledOrder = (order: GroupedOrder) =>
     /\[Reconciled(?:\s+by\s+[^\]]+)?\]/i.test(order.tags || "");
-
-  const handleToggleOrderReconciled = async (e: React.MouseEvent, order: GroupedOrder) => {
-    e.stopPropagation();
-    if (!isStrictAdmin || togglingReconcileOrderId === order.primaryId) return;
-    const currentlyReconciled = isReconciledOrder(order);
-    const nextState = !currentlyReconciled;
-    if (
-      !confirm(
-        nextState
-          ? `Mark order ${order.orderCode} as Reconciled (paid & verified by CA)?`
-          : `Remove Reconciled status from order ${order.orderCode}?`
-      )
-    ) {
-      return;
-    }
-    setTogglingReconcileOrderId(order.primaryId);
-    try {
-      const res = await toggleOrderReconciledAction(order.primaryId, nextState);
-      if (res.success) {
-        loadBookings();
-      } else {
-        alert(res.error || "Failed to update reconciled status.");
-      }
-    } finally {
-      setTogglingReconcileOrderId(null);
-    }
-  };
 
   const isWaitingListOrder = (order: GroupedOrder) =>
     (order.tags || "").toUpperCase().includes("[WAITING LIST]");
@@ -1344,32 +1308,11 @@ export default function BookingsPage() {
                             </button>
                           </div>
                         )}
-                        {(isReconciledOrder(order) || isStrictAdmin) && (
-                          <div className="mt-1 flex items-center gap-1 flex-wrap">
-                            {isReconciledOrder(order) && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-2xs">
-                                ✓ Reconciled
-                              </span>
-                            )}
-                            {isStrictAdmin && (
-                              <button
-                                type="button"
-                                disabled={togglingReconcileOrderId === order.primaryId}
-                                onClick={(e) => handleToggleOrderReconciled(e, order)}
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer disabled:opacity-50 border transition-colors ${
-                                  isReconciledOrder(order)
-                                    ? "bg-white text-gray-500 border-gray-200 hover:bg-red-50 hover:text-red-600 hover:border-red-200"
-                                    : "bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100"
-                                }`}
-                                title={isReconciledOrder(order) ? "Admin only: Remove CA verification" : "Admin only: Mark paid & verified by CA"}
-                              >
-                                {togglingReconcileOrderId === order.primaryId
-                                  ? "..."
-                                  : isReconciledOrder(order)
-                                  ? "Undo"
-                                  : "✓ Reconcile"}
-                              </button>
-                            )}
+                        {isReconciledOrder(order) && (
+                          <div className="mt-1">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-2xs">
+                              ✓ Reconciled
+                            </span>
                           </div>
                         )}
                         {order.organization_name && (

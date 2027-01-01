@@ -359,6 +359,45 @@ export default function BookingsPage() {
   const [filterPaymentStatuses, setFilterPaymentStatuses] = useState<string[]>([]);
   const [sourceTab, setSourceTab] = useState<"all" | "district" | "waiting">("all");
   const [approvingWaitingOrderId, setApprovingWaitingOrderId] = useState<number | null>(null);
+  const [isReconcilingAll, setIsReconcilingAll] = useState(false);
+
+  const isStrictAdmin = Boolean(
+    sessionUser &&
+      (String(sessionUser.role || "").toLowerCase() === "administrator" ||
+        String(sessionUser.role || "").toLowerCase() === "super_admin" ||
+        String(sessionUser.role || "").toLowerCase() === "super admin" ||
+        String(sessionUser.username || "").toLowerCase() === "admin")
+  );
+
+  const handleReconcileAllBookings = async () => {
+    if (!isStrictAdmin || isReconcilingAll) return;
+    if (
+      !confirm(
+        "Reconcile all bookings now? This will check all pending online payment holds against ICICI and update overdue unfulfilled bookings."
+      )
+    ) {
+      return;
+    }
+    setIsReconcilingAll(true);
+    try {
+      const res = await fetch("/api/admin/bookings/reconcile", { method: "POST" });
+      const data = await res.json();
+      if (data.success) {
+        alert(
+          `Reconciliation complete!\n• Pending holds scanned: ${data.scannedHolds}\n• Orders recovered/confirmed: ${data.reconciledOrders}\n• Overdue marked No Show: ${data.noShowMarked}${
+            data.errorCount > 0 ? `\n• Errors: ${data.errorCount}` : ""
+          }`
+        );
+        loadBookings();
+      } else {
+        alert(data.error || "Failed to reconcile bookings.");
+      }
+    } catch (err: any) {
+      alert(err?.message || "Network error while reconciling bookings.");
+    } finally {
+      setIsReconcilingAll(false);
+    }
+  };
 
   const isWaitingListOrder = (order: GroupedOrder) =>
     (order.tags || "").toUpperCase().includes("[WAITING LIST]");
@@ -1154,6 +1193,18 @@ export default function BookingsPage() {
             >
               ⏳ Waiting List ({waitingListCount})
             </button>
+            {isStrictAdmin && (
+              <button
+                type="button"
+                onClick={handleReconcileAllBookings}
+                disabled={isReconcilingAll}
+                className="px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer border bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100 disabled:opacity-60 disabled:cursor-not-allowed flex items-center gap-1.5"
+                title="Admin only: Reconcile all pending online payments and booking statuses"
+              >
+                <span className={isReconcilingAll ? "inline-block animate-spin" : ""}>🔄</span>
+                {isReconcilingAll ? "Reconciling..." : "Reconcile"}
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-2.5">

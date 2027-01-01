@@ -8,6 +8,7 @@ import {
   updateBookingStatusAction,
   updateBookingPaymentRefAction,
   approveWaitingListOrderAction,
+  toggleOrderReconciledAction,
   updateBookingTagsAction,
   updateBookingWristbandNumberAction,
   cancelBookingAction,
@@ -878,6 +879,14 @@ export default function OrderDetailPage() {
 
   const canManageStatus = hasUserPermission(sessionUser, "bookings:status");
   const canCollectPayment = hasUserPermission(sessionUser, "bookings:payment");
+  const isStrictAdmin = Boolean(
+    sessionUser &&
+      (String(sessionUser.role || "").toLowerCase() === "administrator" ||
+        String(sessionUser.role || "").toLowerCase() === "super_admin" ||
+        String(sessionUser.role || "").toLowerCase() === "super admin" ||
+        String(sessionUser.username || "").toLowerCase() === "admin")
+  );
+  const [isTogglingReconciled, setIsTogglingReconciled] = useState(false);
 
   useEffect(() => {
     loadBooking();
@@ -1201,13 +1210,19 @@ export default function OrderDetailPage() {
               </span>
             )}
 
-            {/* Waiting List & Original District Slot badges */}
+            {/* Waiting List, Reconciled & Original District Slot badges */}
             {(() => {
               const allTags = `${booking.tags || ""} ${orderItems.map(i => i.tags || "").join(" ")}`;
               const isWaiting = allTags.toUpperCase().includes("[WAITING LIST]");
+              const isReconciled = /\[Reconciled(?:\s+by\s+[^\]]+)?\]/i.test(allTags);
               const origMatch = allTags.match(/\[Original District Slot:\s*([^\]]+)\]/i);
               return (
                 <>
+                  {isReconciled && (
+                    <span className="px-2.5 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-300">
+                      ✓ RECONCILED
+                    </span>
+                  )}
                   {isWaiting && (
                     <span className="px-2.5 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-400 animate-pulse">
                       ⏳ WAITING LIST
@@ -1269,6 +1284,48 @@ export default function OrderDetailPage() {
 
         {/* Action Buttons - rendered based on permissions */}
         <div className="flex items-center gap-3">
+          {/* Admin-only CA Reconciled Toggle Button */}
+          {isStrictAdmin && (() => {
+            const allTags = `${booking.tags || ""} ${orderItems.map(i => i.tags || "").join(" ")}`;
+            const isReconciled = /\[Reconciled(?:\s+by\s+[^\]]+)?\]/i.test(allTags);
+            return (
+              <button
+                type="button"
+                disabled={isTogglingReconciled}
+                onClick={async () => {
+                  const nextState = !isReconciled;
+                  if (
+                    !confirm(
+                      nextState
+                        ? `Mark order ${orderCode} as Reconciled (paid & verified by CA)?`
+                        : `Remove Reconciled status from order ${orderCode}?`
+                    )
+                  ) {
+                    return;
+                  }
+                  setIsTogglingReconciled(true);
+                  try {
+                    const res = await toggleOrderReconciledAction(booking.id, nextState);
+                    if (res.success) {
+                      loadBooking();
+                    } else {
+                      alert(res.error || "Failed to update reconciled status.");
+                    }
+                  } finally {
+                    setIsTogglingReconciled(false);
+                  }
+                }}
+                className={`px-4 py-2.5 rounded-full font-bold text-sm flex items-center gap-1.5 border transition-all cursor-pointer disabled:opacity-60 ${
+                  isReconciled
+                    ? "bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200"
+                    : "bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100"
+                }`}
+              >
+                {isTogglingReconciled ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4 stroke-[2.5]" />}
+                <span>{isReconciled ? "Reconciled ✓" : "Mark Reconciled"}</span>
+              </button>
+            );
+          })()}
           {/* Approve Waiting List Booking Button */}
           {canManageStatus && `${booking.tags || ""} ${orderItems.map(i => i.tags || "").join(" ")}`.toUpperCase().includes("[WAITING LIST]") && (
             <button

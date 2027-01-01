@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useMemo } from "react";
 import { Filter, Search, ChevronDown, CheckSquare, Square, Download, Trash2, AlertTriangle, Loader2, FileSpreadsheet, ShieldCheck, TrendingUp, Building2, BellRing, Banknote, RotateCcw, Link as LinkIcon, Send } from "lucide-react";
-import { fetchAllBookingsAction, deleteBookingsAction, fetchTimeSlotsAction, fetchTicketsAction, fetchCouponsAction, checkAndMarkNoShowBookingsAction, approveWaitingListOrderAction } from "@/app/actions/tickets";
+import { fetchAllBookingsAction, deleteBookingsAction, fetchTimeSlotsAction, fetchTicketsAction, fetchCouponsAction, checkAndMarkNoShowBookingsAction, approveWaitingListOrderAction, toggleOrderReconciledAction } from "@/app/actions/tickets";
 import { formatOrderNumber, formatDateTime } from "@/lib/order-utils";
 import { getSlotWristbandColor, getWristbandBadgeStyle } from "@/lib/slotColors";
 import { generateBookingsExcelReport } from "@/lib/exportBookingsReport";
@@ -357,9 +357,9 @@ export default function BookingsPage() {
   const [filterFulfillmentStatuses, setFilterFulfillmentStatuses] = useState<string[]>([]);
   const [filterProduct, setFilterProduct] = useState<string>("ALL");
   const [filterPaymentStatuses, setFilterPaymentStatuses] = useState<string[]>([]);
-  const [sourceTab, setSourceTab] = useState<"all" | "district" | "waiting">("all");
+  const [sourceTab, setSourceTab] = useState<"all" | "district" | "waiting" | "reconciled">("all");
   const [approvingWaitingOrderId, setApprovingWaitingOrderId] = useState<number | null>(null);
-  const [isReconcilingAll, setIsReconcilingAll] = useState(false);
+  const [togglingReconcileOrderId, setTogglingReconcileOrderId] = useState<number | null>(null);
 
   const isStrictAdmin = Boolean(
     sessionUser &&
@@ -369,33 +369,33 @@ export default function BookingsPage() {
         String(sessionUser.username || "").toLowerCase() === "admin")
   );
 
-  const handleReconcileAllBookings = async () => {
-    if (!isStrictAdmin || isReconcilingAll) return;
+  const isReconciledOrder = (order: GroupedOrder) =>
+    /\[Reconciled(?:\s+by\s+[^\]]+)?\]/i.test(order.tags || "");
+
+  const handleToggleOrderReconciled = async (e: React.MouseEvent, order: GroupedOrder) => {
+    e.stopPropagation();
+    if (!isStrictAdmin || togglingReconcileOrderId === order.primaryId) return;
+    const currentlyReconciled = isReconciledOrder(order);
+    const nextState = !currentlyReconciled;
     if (
       !confirm(
-        "Reconcile all bookings now? This will check all pending online payment holds against ICICI and update overdue unfulfilled bookings."
+        nextState
+          ? `Mark order ${order.orderCode} as Reconciled (paid & verified by CA)?`
+          : `Remove Reconciled status from order ${order.orderCode}?`
       )
     ) {
       return;
     }
-    setIsReconcilingAll(true);
+    setTogglingReconcileOrderId(order.primaryId);
     try {
-      const res = await fetch("/api/admin/bookings/reconcile", { method: "POST" });
-      const data = await res.json();
-      if (data.success) {
-        alert(
-          `Reconciliation complete!\n• Pending holds scanned: ${data.scannedHolds}\n• Orders recovered/confirmed: ${data.reconciledOrders}\n• Overdue marked No Show: ${data.noShowMarked}${
-            data.errorCount > 0 ? `\n• Errors: ${data.errorCount}` : ""
-          }`
-        );
+      const res = await toggleOrderReconciledAction(order.primaryId, nextState);
+      if (res.success) {
         loadBookings();
       } else {
-        alert(data.error || "Failed to reconcile bookings.");
+        alert(res.error || "Failed to update reconciled status.");
       }
-    } catch (err: any) {
-      alert(err?.message || "Network error while reconciling bookings.");
     } finally {
-      setIsReconcilingAll(false);
+      setTogglingReconcileOrderId(null);
     }
   };
 
@@ -470,11 +470,13 @@ export default function BookingsPage() {
   const distinctProducts = Array.from(new Set(bookings.map(b => b.ticket_name).filter(Boolean)));
   const districtOrderCount = groupedOrders.filter(isDistrictOrder).length;
   const waitingListCount = groupedOrders.filter(isWaitingListOrder).length;
+  const reconciledOrderCount = groupedOrders.filter(isReconciledOrder).length;
 
   // Filter grouped orders
   const filteredOrders = groupedOrders.filter((order) => {
     if (sourceTab === "district" && !isDistrictOrder(order)) return false;
     if (sourceTab === "waiting" && !isWaitingListOrder(order)) return false;
+    if (sourceTab === "reconciled" && !isReconciledOrder(order)) return false;
 
     const q = searchQuery.toLowerCase();
     const orderNum = order.orderCode.toLowerCase();
@@ -1193,18 +1195,17 @@ export default function BookingsPage() {
             >
               ⏳ Waiting List ({waitingListCount})
             </button>
-            {isStrictAdmin && (
-              <button
-                type="button"
-                onClick={handleReconcileAllBookings}
-                disabled={isReconcilingAll}
-                className="px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer border bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100 disabled:opacity-60 disabled:cursor-not-allowed flex items-center gap-1.5"
-                title="Admin only: Reconcile all pending online payments and booking statuses"
-              >
-                <span className={isReconcilingAll ? "inline-block animate-spin" : ""}>🔄</span>
-                {isReconcilingAll ? "Reconciling..." : "Reconcile"}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setSourceTab("reconciled")}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer border ${
+                sourceTab === "reconciled"
+                  ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/20"
+                  : "bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100"
+              }`}
+            >
+              ✓ Reconciled ({reconciledOrderCount})
+            </button>
           </div>
 
           <div className="flex items-center gap-2.5">
@@ -1341,6 +1342,34 @@ export default function BookingsPage() {
                             >
                               {approvingWaitingOrderId === order.primaryId ? "..." : "✓ Approve"}
                             </button>
+                          </div>
+                        )}
+                        {(isReconciledOrder(order) || isStrictAdmin) && (
+                          <div className="mt-1 flex items-center gap-1 flex-wrap">
+                            {isReconciledOrder(order) && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-2xs">
+                                ✓ Reconciled
+                              </span>
+                            )}
+                            {isStrictAdmin && (
+                              <button
+                                type="button"
+                                disabled={togglingReconcileOrderId === order.primaryId}
+                                onClick={(e) => handleToggleOrderReconciled(e, order)}
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer disabled:opacity-50 border transition-colors ${
+                                  isReconciledOrder(order)
+                                    ? "bg-white text-gray-500 border-gray-200 hover:bg-red-50 hover:text-red-600 hover:border-red-200"
+                                    : "bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100"
+                                }`}
+                                title={isReconciledOrder(order) ? "Admin only: Remove CA verification" : "Admin only: Mark paid & verified by CA"}
+                              >
+                                {togglingReconcileOrderId === order.primaryId
+                                  ? "..."
+                                  : isReconciledOrder(order)
+                                  ? "Undo"
+                                  : "✓ Reconcile"}
+                              </button>
+                            )}
                           </div>
                         )}
                         {order.organization_name && (

@@ -752,6 +752,42 @@ export async function approveDistrictWaitingBookingAction(
   }
 }
 
+export async function toggleOrderReconciledAction(bookingId: number, reconciled: boolean) {
+  const session = await checkSessionAction();
+  if (!session) {
+    return { success: false, error: "Unauthorized: Please log in." };
+  }
+  const role = String(session.role || "").toLowerCase();
+  const username = String(session.username || "").toLowerCase();
+  const isAdmin =
+    role === "administrator" ||
+    role === "super_admin" ||
+    role === "super admin" ||
+    username === "admin";
+  if (!isAdmin) {
+    return { success: false, error: "Access denied: Only administrators can mark orders as reconciled." };
+  }
+
+  const booking = getBookingById(bookingId) as any;
+  if (!booking) {
+    return { success: false, error: "Booking not found." };
+  }
+
+  const orderNum = booking.order_number || booking.id;
+  const currentTags = String(booking.tags || "");
+  const cleaned = currentTags.replace(/\s*\[Reconciled(?:\s+by\s+[^\]]+)?\]\s*/gi, " ").trim();
+  const updatedTags = reconciled
+    ? `${cleaned} [Reconciled by ${session.username || "admin"}]`.trim()
+    : cleaned;
+
+  updateOrderGroupTags(orderNum, updatedTags);
+
+  revalidatePath("/admin/bookings");
+  revalidatePath(`/admin/bookings/${booking.id}`);
+  revalidatePath("/admin");
+  return { success: true, reconciled, tags: updatedTags };
+}
+
 export async function approveWaitingListOrderAction(bookingId: number) {
   const session = await checkSessionAction();
   if (

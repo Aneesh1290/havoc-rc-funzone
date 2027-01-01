@@ -941,8 +941,6 @@ export async function getSimPodiumSlots(): Promise<SimPodiumSlot[]> {
     { label: "8:30PM-9PM", startHour: 20.5 },
     { label: "9PM-9:30PM", startHour: 21.0 },
     { label: "9:30PM-10PM", startHour: 21.5 },
-    { label: "10PM-10:30PM", startHour: 22.0 },
-    { label: "10:30PM-11PM", startHour: 22.5 },
   ];
 
   const slotMap = new Map<string, SimPodiumSlot>();
@@ -979,7 +977,7 @@ export async function getSimPodiumSlots(): Promise<SimPodiumSlot[]> {
     if (res.rows && res.rows.length > 0) {
       res.rows.forEach(r => {
         const parsed = parseSimPodiumTimeRange(r.time_range);
-        if (parsed.label) {
+        if (parsed.label && parsed.startHour < 22) {
           slotMap.set(parsed.label, {
             id: r.id,
             time_range: r.time_range,
@@ -992,7 +990,9 @@ export async function getSimPodiumSlots(): Promise<SimPodiumSlot[]> {
       });
     }
 
-    const sortedSlots = Array.from(slotMap.values()).sort((a, b) => a.startHour - b.startHour);
+    const sortedSlots = Array.from(slotMap.values())
+      .filter(s => s.startHour < 22)
+      .sort((a, b) => a.startHour - b.startHour);
     if (res.rows && res.rows.length > 0) {
       cachedSimSlots = { data: sortedSlots, timestamp: Date.now() };
     }

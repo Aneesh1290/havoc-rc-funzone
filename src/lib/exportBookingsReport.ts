@@ -1019,10 +1019,38 @@ export async function generateBookingsExcelReport(
   // (An organisation booking or multi-slot order has multiple rows in DB, each representing a specific reserved slot)
   const ordersMap = new Map<string, OrderData>();
 
+  // Infer accurate YYYY-MM-DD from each booking's own created_at BEFORE normalizeDateToYmd
+  // (prevents "Oct 20" booked in Oct 2026 from becoming "2027-10-20" when exported in 2027)
+  const inferBookingYmd = (rawDate?: string | null, createdAt?: string | null): string => {
+    const raw = (rawDate || "").trim();
+    if (!raw || raw === "UNASSIGNED") return "UNASSIGNED";
+    if (/\b20\d{2}\b/.test(raw)) {
+      return normalizeDateToYmd(raw) || raw;
+    }
+    let anchorYear = new Date().getFullYear();
+    let anchorMonth = new Date().getMonth();
+    if (createdAt) {
+      const cd = new Date(createdAt);
+      if (!isNaN(cd.getTime()) && cd.getFullYear() >= 2020) {
+        anchorYear = cd.getFullYear();
+        anchorMonth = cd.getMonth();
+      }
+    }
+    const parsed = parseBookingDate(raw, anchorYear);
+    if (!parsed) return normalizeDateToYmd(raw) || raw;
+    let finalYear = anchorYear;
+    if (anchorMonth >= 9 && parsed.getMonth() <= 2) {
+      finalYear = anchorYear + 1;
+    }
+    const m = String(parsed.getMonth() + 1).padStart(2, "0");
+    const d = String(parsed.getDate()).padStart(2, "0");
+    return `${finalYear}-${m}-${d}`;
+  };
+
   for (const b of bookings) {
     const orderNum = b.order_number || b.id;
-    // Canonicalize booking date so different string formats (e.g. "2026-11-22" vs "Nov 22") group identically
-    const canonicalDate = normalizeDateToYmd(b.booking_date) || b.booking_date || "";
+    // Canonicalize booking date using booking's own created_at year so old Oct 2026 stays 2026-10-xx
+    const canonicalDate = inferBookingYmd(b.booking_date, b.created_at);
     // Separate by slot so every reserved slot appears in its corresponding time slot in the Excel sheet
     const groupKey = `${orderNum}_${canonicalDate}_${b.time_slot || ""}`;
     if (!ordersMap.has(groupKey)) {

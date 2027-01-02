@@ -914,6 +914,9 @@ export default function OrderDetailPage() {
   const [isTogglingReconciled, setIsTogglingReconciled] = useState(false);
   const [rescheduleMenuOpen, setRescheduleMenuOpen] = useState(false);
   const [isSendingRescheduleLink, setIsSendingRescheduleLink] = useState(false);
+  const [rescheduleComposeOpen, setRescheduleComposeOpen] = useState(false);
+  const [rescheduleTargetPhone, setRescheduleTargetPhone] = useState("");
+  const [rescheduleTargetEmail, setRescheduleTargetEmail] = useState("");
   const [rescheduleLinkModal, setRescheduleLinkModal] = useState<{
     rescheduleUrl: string;
     waMeUrl: string;
@@ -1510,12 +1513,91 @@ export default function OrderDetailPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={async () => {
+                    onClick={() => {
                       setRescheduleMenuOpen(false);
+                      setRescheduleTargetPhone(booking.customer_phone || "");
+                      setRescheduleTargetEmail(booking.customer_email || "");
+                      setRescheduleComposeOpen(true);
+                    }}
+                    className="w-full px-4 py-2.5 text-left text-xs font-bold text-gray-700 hover:bg-orange-50 hover:text-[#ff5a1f] flex items-center gap-2 cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Send Reschedule Link</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Compose Reschedule Link Recipient Modal (lets admin test on own number/email) */}
+          {rescheduleComposeOpen && (
+            <div
+              className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+              onClick={() => setRescheduleComposeOpen(false)}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="bg-white rounded-3xl w-full max-w-md p-6 shadow-2xl border border-gray-100 space-y-4"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="text-lg font-black text-gray-900">Send Reschedule Link</h3>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      Edit the WhatsApp number or email below if you want to send it to yourself to test.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRescheduleComposeOpen(false)}
+                    className="p-1 text-gray-400 hover:text-gray-700 cursor-pointer"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-bold text-gray-600 mb-1">WhatsApp Number</label>
+                    <input
+                      type="tel"
+                      value={rescheduleTargetPhone}
+                      onChange={(e) => setRescheduleTargetPhone(e.target.value)}
+                      placeholder="e.g. 9876543210"
+                      className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#ff5a1f]/30 focus:border-[#ff5a1f]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-gray-600 mb-1">Email Address (optional)</label>
+                    <input
+                      type="email"
+                      value={rescheduleTargetEmail}
+                      onChange={(e) => setRescheduleTargetEmail(e.target.value)}
+                      placeholder="Leave blank to skip email"
+                      className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#ff5a1f]/30 focus:border-[#ff5a1f]"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setRescheduleComposeOpen(false)}
+                    className="flex-1 py-2.5 px-4 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-xs font-bold text-gray-700 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSendingRescheduleLink}
+                    onClick={async () => {
                       setIsSendingRescheduleLink(true);
                       try {
-                        const res = await createAndSendRescheduleLinkAction(booking.id);
+                        const res = await createAndSendRescheduleLinkAction(booking.id, {
+                          phone: rescheduleTargetPhone.trim(),
+                          email: rescheduleTargetEmail.trim(),
+                        });
                         if (res.success) {
+                          setRescheduleComposeOpen(false);
                           setCopiedRescheduleLink(false);
                           setRescheduleLinkModal({
                             rescheduleUrl: res.rescheduleUrl,
@@ -1533,13 +1615,13 @@ export default function OrderDetailPage() {
                         setIsSendingRescheduleLink(false);
                       }
                     }}
-                    className="w-full px-4 py-2.5 text-left text-xs font-bold text-gray-700 hover:bg-orange-50 hover:text-[#ff5a1f] flex items-center gap-2 cursor-pointer"
+                    className="flex-1 py-2.5 px-4 rounded-xl bg-[#ff5a1f] hover:bg-[#e04812] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
                   >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>Send Reschedule Link</span>
+                    {isSendingRescheduleLink ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                    <span>{isSendingRescheduleLink ? "Sending..." : "Generate & Send"}</span>
                   </button>
                 </div>
-              )}
+              </div>
             </div>
           )}
 

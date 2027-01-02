@@ -36,7 +36,10 @@ function buildWhatsAppRescheduleUrl(phone: string, message: string): string {
   return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
 }
 
-export async function createAndSendRescheduleLinkAction(bookingId: number) {
+export async function createAndSendRescheduleLinkAction(
+  bookingId: number,
+  overrides?: { phone?: string; email?: string }
+) {
   try {
     const session = await checkSessionAction();
     if (
@@ -81,18 +84,21 @@ export async function createAndSendRescheduleLinkAction(bookingId: number) {
       `This link is valid for 48 hours and can be used once.\n\n` +
       `— Havoc RC Fun Zone`;
 
-    const waMeUrl = booking.customer_phone
-      ? buildWhatsAppRescheduleUrl(booking.customer_phone, waMessage)
+    const targetPhone = (overrides?.phone !== undefined ? overrides.phone : booking.customer_phone || "").trim();
+    const targetEmail = (overrides?.email !== undefined ? overrides.email : booking.customer_email || "").trim();
+
+    const waMeUrl = targetPhone
+      ? buildWhatsAppRescheduleUrl(targetPhone, waMessage)
       : "";
 
     let emailSent = false;
-    if (booking.customer_email) {
+    if (targetEmail) {
       try {
         await sendBookingConfirmationEmail({
           orderId: `${orderCode} (Reschedule Link)`,
           customerName: booking.customer_name || "Guest",
-          customerEmail: booking.customer_email,
-          customerPhone: booking.customer_phone || "",
+          customerEmail: targetEmail,
+          customerPhone: targetPhone,
           totalAmount: 0,
           paymentStatus: booking.payment_status || "Paid",
           orderUrl: rescheduleUrl,
@@ -114,10 +120,10 @@ export async function createAndSendRescheduleLinkAction(bookingId: number) {
 
     let whatsappSent = false;
     let whatsappError: string | undefined;
-    if (booking.customer_phone) {
+    if (targetPhone) {
       const waRes = await sendRescheduleLinkWhatsApp({
         customerName: booking.customer_name || "Guest",
-        customerPhone: booking.customer_phone,
+        customerPhone: targetPhone,
         orderCode,
         currentDate: booking.booking_date,
         currentTimeSlot: booking.time_slot,
@@ -139,8 +145,8 @@ export async function createAndSendRescheduleLinkAction(bookingId: number) {
       expiresAt: link.expires_at,
       orderCode,
       customerName: booking.customer_name || "Guest",
-      customerEmail: booking.customer_email || "",
-      customerPhone: booking.customer_phone || "",
+      customerEmail: targetEmail,
+      customerPhone: targetPhone,
     };
   } catch (err: any) {
     return { success: false as const, error: err?.message || "Failed to generate reschedule link." };

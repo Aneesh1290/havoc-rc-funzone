@@ -19,6 +19,34 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [isSyncingDistrict, setIsSyncingDistrict] = useState(false);
+  const [isDownloadingBackup, setIsDownloadingBackup] = useState(false);
+
+  const handleDownloadBackup = async () => {
+    if (isDownloadingBackup) return;
+    setIsDownloadingBackup(true);
+    try {
+      const res = await fetch("/api/admin/backup");
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || "Failed to download backup.");
+        return;
+      }
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      a.download = `havoc-funzone-backup-${dateStamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err: any) {
+      alert(err?.message || "Failed to download backup.");
+    } finally {
+      setIsDownloadingBackup(false);
+    }
+  };
 
   const handleSyncDistrict = async () => {
     setIsSyncingDistrict(true);
@@ -234,7 +262,23 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           })}
         </nav>
 
-        <div className="p-4 border-t border-gray-800">
+        <div className="p-4 border-t border-gray-800 space-y-2">
+          {(!sessionUser ||
+            String(sessionUser.role || "").toLowerCase() === "administrator" ||
+            String(sessionUser.role || "").toLowerCase() === "super_admin" ||
+            String(sessionUser.role || "").toLowerCase() === "super admin" ||
+            String(sessionUser.username || "").toLowerCase() === "admin") && (
+            <button
+              type="button"
+              onClick={handleDownloadBackup}
+              disabled={isDownloadingBackup}
+              className="flex items-center justify-center gap-2 px-4 py-2.5 w-full rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-bold text-sm transition-colors cursor-pointer disabled:opacity-50"
+              title="Download full JSON backup of all Fun Zone tables"
+            >
+              <span>{isDownloadingBackup ? "⏳" : "💾"}</span>
+              <span>{isDownloadingBackup ? "Preparing Backup..." : "Download Backup"}</span>
+            </button>
+          )}
           <form action={logoutAction}>
             <button type="submit" className="flex items-center gap-3 px-4 py-3 w-full rounded-xl text-gray-400 hover:bg-red-500/10 hover:text-red-400 font-medium transition-colors">
               <LogOut className="w-5 h-5" />

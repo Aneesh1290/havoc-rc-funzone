@@ -101,23 +101,25 @@ export default function ShopPage() {
               </button>
             )}
 
-            <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black font-heading tracking-tight text-[#0d1b2a] flex items-center gap-3">
-              <span className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-[#ff5a1f] text-white inline-flex items-center justify-center shadow-lg shadow-[#ff5a1f]/20 shrink-0">
+            <div className="flex items-start gap-3">
+              <span className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-[#ff5a1f] text-white inline-flex items-center justify-center shadow-lg shadow-[#ff5a1f]/20 shrink-0 mt-0.5">
                 <ShoppingBag className="w-5 h-5 sm:w-6 sm:h-6" />
               </span>
-              <span className="leading-tight">
-                {activeCategory
-                  ? activeCategory.name
-                  : selectedCategoryId === "all"
-                  ? "All Products"
-                  : "Havoc Hobby Shop"}
-              </span>
-            </h1>
-            <p className="text-sm sm:text-base text-gray-600 max-w-2xl">
-              {showCategoriesOverview
-                ? "Choose a category below to explore our curated RC cars, gear, and hobby essentials."
-                : "Click any product to order securely on Havoc Hobby."}
-            </p>
+              <div className="space-y-1 min-w-0">
+                <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black font-heading tracking-tight text-[#0d1b2a] leading-tight">
+                  {activeCategory
+                    ? activeCategory.name
+                    : selectedCategoryId === "all"
+                    ? "All Products"
+                    : "Havoc Hobby Shop"}
+                </h1>
+                <p className="text-sm sm:text-base text-gray-600 max-w-2xl">
+                  {showCategoriesOverview
+                    ? "Choose a category below to explore our curated RC cars, gear, and hobby essentials."
+                    : "Click any product to order securely on Havoc Hobby."}
+                </p>
+              </div>
+            </div>
           </div>
 
           {/* Search & Stock Filter */}

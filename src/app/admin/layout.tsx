@@ -36,7 +36,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       const a = document.createElement("a");
       a.href = url;
       const dateStamp = new Date().toISOString().slice(0, 10);
-      a.download = `havoc-funzone-backup-${dateStamp}.json`;
+      a.download = `havoc-funzone-backup-${dateStamp}.db`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -273,7 +273,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               onClick={handleDownloadBackup}
               disabled={isDownloadingBackup}
               className="flex items-center justify-center gap-2 px-4 py-2.5 w-full rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-bold text-sm transition-colors cursor-pointer disabled:opacity-50"
-              title="Download full JSON backup of all Fun Zone tables"
+              title="Download full SQLite (.db) backup of Havoc RC Fun Zone"
             >
               <span>{isDownloadingBackup ? "⏳" : "💾"}</span>
               <span>{isDownloadingBackup ? "Preparing Backup..." : "Download Backup"}</span>

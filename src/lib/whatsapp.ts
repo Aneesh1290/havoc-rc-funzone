@@ -813,7 +813,6 @@ export async function sendRescheduleLinkWhatsApp(params: {
             sanitizeWhatsAppTemplateVar(cleanOrderCode, 40),
             sanitizeWhatsAppTemplateVar(dateSlotStr, 60),
             sanitizeWhatsAppTemplateVar(params.rescheduleUrl, 255),
-            sanitizeWhatsAppTemplateVar(params.expiryText || "48 hours", 30),
           ],
         },
       }),

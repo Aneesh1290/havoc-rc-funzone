@@ -9,6 +9,7 @@ import {
 } from "@/app/actions/reschedule";
 import { fetchTakenSimulatorSlotsAction } from "@/app/actions/tickets";
 import { matchesBookingDate } from "@/lib/slot-time-utils";
+import { parseSimPerkDisplay } from "@/components/SimPerkBadgeList";
 
 interface SlotOption {
   label: string;
@@ -348,17 +349,53 @@ export default function CustomerReschedulePage({
                   <Clock className="w-4 h-4 text-[#ff5a1f]" /> {details.currentTimeSlot}
                 </span>
               </div>
-              <div className="text-gray-600 pt-1 border-t border-gray-200/80 space-y-0.5">
-                {details.items.map((it) => (
-                  <div key={it.id}>
-                    {it.quantity}× {it.ticketName}
-                    {it.simulatorName && it.simulatorSlot && (
-                      <span className="text-gray-500">
-                        {" "}— Simulator: {it.simulatorName} ({it.simulatorSlot})
-                      </span>
-                    )}
-                  </div>
-                ))}
+              <div className="pt-2 border-t border-gray-200/80 space-y-3">
+                {details.items.map((it) => {
+                  const parsedSims =
+                    it.simulatorName || it.simulatorSlot
+                      ? parseSimPerkDisplay(it.simulatorName || undefined, it.simulatorSlot || undefined)
+                      : [];
+                  return (
+                    <div key={it.id} className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-black text-[#0d1b2a] uppercase tracking-tight">
+                          {it.quantity}× {it.ticketName}
+                        </span>
+                        {parsedSims.length > 0 && (
+                          <span className="text-[10px] font-bold text-gray-400">
+                            {parsedSims.length} {parsedSims.length === 1 ? "sim slot" : "sim slots"}
+                          </span>
+                        )}
+                      </div>
+                      {parsedSims.length > 0 && (
+                        <div className="space-y-1">
+                          {parsedSims.map((ps, pIdx) => (
+                            <div
+                              key={pIdx}
+                              className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-gray-200/80"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                {ps.participantNum && (
+                                  <span className="px-1.5 py-0.5 rounded bg-[#0d1b2a] text-white text-[10px] font-black shrink-0">
+                                    P{ps.participantNum}
+                                  </span>
+                                )}
+                                <span className="text-[11px] font-bold text-gray-800 truncate">
+                                  {ps.simulatorName}
+                                </span>
+                              </div>
+                              {ps.slotLabel && (
+                                <span className="px-2 py-0.5 rounded-full bg-orange-50 text-[#ff5a1f] border border-orange-200 text-[10px] font-black whitespace-nowrap shrink-0">
+                                  {ps.slotLabel}
+                                </span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
 

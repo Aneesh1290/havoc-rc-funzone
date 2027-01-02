@@ -256,6 +256,8 @@ export async function fetchRescheduleLinkDetailsAction(token: string) {
           id: r.id,
           ticketName: String(r.ticket_name || "Pass").replace(/_/g, " "),
           quantity: Number(r.quantity || 1),
+          capacity: Number(ticket?.capacity || 0),
+          isAddon: Boolean(ticket?.is_addon),
           date: r.booking_date,
           timeSlot: r.time_slot,
           ticketId: r.ticket_id,

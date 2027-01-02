@@ -7,7 +7,7 @@ import {
   fetchRescheduleLinkDetailsAction,
   submitCustomerRescheduleAction,
 } from "@/app/actions/reschedule";
-import { fetchTakenSimulatorSlotsAction } from "@/app/actions/tickets";
+import { fetchTakenSimulatorSlotsAction, fetchBookedQuantitiesAction } from "@/app/actions/tickets";
 import { matchesBookingDate } from "@/lib/slot-time-utils";
 import { parseSimPerkDisplay } from "@/components/SimPerkBadgeList";
 
@@ -33,6 +33,8 @@ interface ItemOption {
   id: number;
   ticketName: string;
   quantity: number;
+  capacity?: number;
+  isAddon?: boolean;
   date: string;
   timeSlot: string;
   ticketId: number;
@@ -86,6 +88,7 @@ export default function CustomerReschedulePage({
   const [newTimeSlot, setNewTimeSlot] = useState("");
   const [simSelections, setSimSelections] = useState<Record<number, { simName: string; slotLabel: string }[]>>({});
   const [takenSimSlots, setTakenSimSlots] = useState<Record<string, string[]>>({});
+  const [slotFullMap, setSlotFullMap] = useState<Record<string, boolean>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState<{ orderCode: string; newDate: string; newTimeSlot: string } | null>(null);
@@ -186,6 +189,51 @@ export default function CustomerReschedulePage({
     );
   };
 
+  // Check live Fun Zone slot capacity for every time slot when the customer picks a date
+  useEffect(() => {
+    if (!details || !newDate) {
+      setSlotFullMap({});
+      return;
+    }
+    let active = true;
+    const neededByTicket = new Map<number, number>();
+    const capByTicket = new Map<number, number>();
+    for (const item of details.items) {
+      if (item.isAddon || !item.capacity) continue;
+      neededByTicket.set(item.ticketId, (neededByTicket.get(item.ticketId) || 0) + item.quantity);
+      capByTicket.set(item.ticketId, item.capacity);
+    }
+    if (neededByTicket.size === 0) return;
+
+    Promise.all(
+      details.timeSlots.map(async (slot) => {
+        try {
+          const booked = await fetchBookedQuantitiesAction(newDate, slot.label);
+          let isFull = false;
+          for (const [tid, qtyNeeded] of neededByTicket.entries()) {
+            const cap = capByTicket.get(tid) ?? 0;
+            const bookedQty = booked.find((b) => b.ticket_id === tid)?.total_booked || 0;
+            if (qtyNeeded > Math.max(0, cap - bookedQty)) {
+              isFull = true;
+              break;
+            }
+          }
+          return [slot.label, isFull] as const;
+        } catch {
+          return [slot.label, false] as const;
+        }
+      })
+    ).then((entries) => {
+      if (!active) return;
+      const map: Record<string, boolean> = {};
+      for (const [label, full] of entries) map[label] = full;
+      setSlotFullMap(map);
+    });
+    return () => {
+      active = false;
+    };
+  }, [details, newDate]);
+
   const availableTimeSlots = useMemo(() => {
     if (!details) return [];
     const now = new Date();
@@ -208,13 +256,15 @@ export default function CustomerReschedulePage({
         isToday &&
         (now.getHours() > slot.startHour ||
           (now.getHours() === slot.startHour && now.getMinutes() >= 30));
+      const isFull = !isSameAsCurrent && Boolean(slotFullMap[slot.label]);
       return {
         ...slot,
-        disabled: blocked || passed || isSameAsCurrent,
+        disabled: blocked || passed || isSameAsCurrent || isFull,
         isSameAsCurrent,
+        isFull,
       };
     });
-  }, [details, newDate, todayIso, ticketIds]);
+  }, [details, newDate, todayIso, ticketIds, slotFullMap]);
 
   const availableSimSlots = useMemo(() => {
     if (!details) return [];
@@ -471,6 +521,11 @@ export default function CustomerReschedulePage({
                       {slot.isSameAsCurrent && (
                         <span className="block text-[9px] font-semibold text-gray-400 mt-0.5">
                           Current Slot
+                        </span>
+                      )}
+                      {slot.isFull && (
+                        <span className="block text-[9px] font-semibold text-red-400 mt-0.5">
+                          Full
                         </span>
                       )}
                     </button>

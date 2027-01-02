@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { ArrowRight, MapPin, Clock } from "lucide-react";
 import Image from "next/image";
+import RotatingPromoBanner from "@/components/RotatingPromoBanner";
 
 export default function Home() {
   return (
     <>
+      <RotatingPromoBanner />
       {/* HERO SECTION */}
       <section className="relative overflow-hidden min-h-[80svh] flex flex-col lg:block pt-0 pb-0 bg-white">
         
@@ -31,7 +33,7 @@ export default function Home() {
           <div className="flex flex-col lg:grid lg:grid-cols-12 lg:gap-8 lg:max-w-7xl lg:mx-auto lg:px-8 w-full items-start lg:items-stretch h-full flex-grow px-4 sm:px-6 lg:px-0">
             
             {/* Left Side (Text & Stats) */}
-            <div className="lg:col-span-7 flex flex-col justify-start z-20 pt-4 pb-4 lg:pt-24 lg:pb-12 h-full w-full">
+            <div className="lg:col-span-7 flex flex-col justify-start z-20 pt-6 pb-4 lg:pt-20 lg:pb-12 h-full w-full">
               
               <div className="relative z-10 flex flex-wrap items-center gap-2 sm:gap-3 text-xs sm:text-[13px] font-bold tracking-widest text-[#ff5a1f] mb-6 lg:mt-0">
                 <span>RC CARS</span>

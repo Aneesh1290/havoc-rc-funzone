@@ -4065,6 +4065,289 @@ export function fetchQuickbillReceipt(orderIdQuery: number | string) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Mini E-Commerce Shop Products (Shopify Link Importer)
+// ---------------------------------------------------------------------------
+db.exec(`
+  CREATE TABLE IF NOT EXISTS shop_categories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    slug TEXT NOT NULL UNIQUE,
+    image_url TEXT,
+    sort_order INTEGER DEFAULT 0,
+    is_active INTEGER DEFAULT 1,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+  )
+`);
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS shop_products (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    shopify_url TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL,
+    handle TEXT,
+    vendor TEXT,
+    short_description TEXT,
+    price REAL DEFAULT 0,
+    compare_at_price REAL,
+    currency TEXT DEFAULT 'INR',
+    image_url TEXT,
+    images_json TEXT DEFAULT '[]',
+    in_stock INTEGER DEFAULT 1,
+    is_active INTEGER DEFAULT 1,
+    sort_order INTEGER DEFAULT 0,
+    category_id INTEGER,
+    last_synced_at TEXT,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+  )
+`);
+
+try { db.exec(`ALTER TABLE shop_products ADD COLUMN category_id INTEGER`); } catch (e) {}
+
+export interface ShopCategoryRow {
+  id: number;
+  name: string;
+  slug: string;
+  image_url: string | null;
+  sort_order: number;
+  is_active: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export function getShopCategories(activeOnly = false): ShopCategoryRow[] {
+  const sql = activeOnly
+    ? `SELECT * FROM shop_categories WHERE is_active = 1 ORDER BY sort_order ASC, id ASC`
+    : `SELECT * FROM shop_categories ORDER BY sort_order ASC, id ASC`;
+  return db.prepare(sql).all() as ShopCategoryRow[];
+}
+
+export function getShopCategoryById(id: number): ShopCategoryRow | undefined {
+  return db.prepare(`SELECT * FROM shop_categories WHERE id = ?`).get(id) as ShopCategoryRow | undefined;
+}
+
+export function createShopCategory(data: { name: string; image_url?: string | null; is_active?: number }): ShopCategoryRow {
+  const now = new Date().toISOString();
+  const baseSlug = data.name
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "") || "category";
+
+  let slug = baseSlug;
+  let counter = 2;
+  while (db.prepare(`SELECT id FROM shop_categories WHERE slug = ?`).get(slug)) {
+    slug = `${baseSlug}-${counter++}`;
+  }
+
+  const maxRow = db.prepare(`SELECT COALESCE(MAX(sort_order), -1) as max_order FROM shop_categories`).get() as { max_order: number };
+  const nextOrder = (maxRow?.max_order ?? -1) + 1;
+
+  const info = db.prepare(`
+    INSERT INTO shop_categories (name, slug, image_url, sort_order, is_active, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    data.name.trim(),
+    slug,
+    data.image_url?.trim() || null,
+    nextOrder,
+    data.is_active === undefined ? 1 : data.is_active ? 1 : 0,
+    now,
+    now
+  );
+
+  return getShopCategoryById(Number(info.lastInsertRowid))!;
+}
+
+export function updateShopCategory(
+  id: number,
+  fields: Partial<{ name: string; image_url: string | null; is_active: number; sort_order: number }>
+): ShopCategoryRow | undefined {
+  const setParts: string[] = [];
+  const values: any[] = [];
+  if (fields.name !== undefined) { setParts.push(`name = ?`); values.push(fields.name.trim()); }
+  if (fields.image_url !== undefined) { setParts.push(`image_url = ?`); values.push(fields.image_url?.trim() || null); }
+  if (fields.is_active !== undefined) { setParts.push(`is_active = ?`); values.push(fields.is_active ? 1 : 0); }
+  if (fields.sort_order !== undefined) { setParts.push(`sort_order = ?`); values.push(fields.sort_order); }
+  if (setParts.length === 0) return getShopCategoryById(id);
+
+  setParts.push(`updated_at = ?`);
+  values.push(new Date().toISOString());
+  values.push(id);
+
+  db.prepare(`UPDATE shop_categories SET ${setParts.join(", ")} WHERE id = ?`).run(...values);
+  return getShopCategoryById(id);
+}
+
+export function deleteShopCategory(id: number): boolean {
+  db.prepare(`UPDATE shop_products SET category_id = NULL WHERE category_id = ?`).run(id);
+  const res = db.prepare(`DELETE FROM shop_categories WHERE id = ?`).run(id);
+  return res.changes > 0;
+}
+
+export function reorderShopCategories(orderedIds: number[]) {
+  const now = new Date().toISOString();
+  const stmt = db.prepare(`UPDATE shop_categories SET sort_order = ?, updated_at = ? WHERE id = ?`);
+  const tx = db.transaction(() => {
+    orderedIds.forEach((id, idx) => stmt.run(idx, now, Number(id)));
+  });
+  tx();
+}
+
+export interface ShopProductRow {
+  id: number;
+  shopify_url: string;
+  title: string;
+  handle: string | null;
+  vendor: string | null;
+  short_description: string | null;
+  price: number;
+  compare_at_price: number | null;
+  currency: string;
+  image_url: string | null;
+  images_json: string;
+  in_stock: number;
+  is_active: number;
+  sort_order: number;
+  category_id: number | null;
+  last_synced_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export function getShopProducts(activeOnly = false): ShopProductRow[] {
+  const sql = activeOnly
+    ? `SELECT * FROM shop_products WHERE is_active = 1 ORDER BY sort_order ASC, id ASC`
+    : `SELECT * FROM shop_products ORDER BY sort_order ASC, id ASC`;
+  return db.prepare(sql).all() as ShopProductRow[];
+}
+
+export function getShopProductById(id: number): ShopProductRow | undefined {
+  return db.prepare(`SELECT * FROM shop_products WHERE id = ?`).get(id) as ShopProductRow | undefined;
+}
+
+export function createShopProduct(data: {
+  shopify_url: string;
+  title: string;
+  handle?: string;
+  vendor?: string;
+  short_description?: string;
+  price: number;
+  compare_at_price?: number | null;
+  currency?: string;
+  image_url?: string;
+  images_json?: string;
+  in_stock: number;
+  is_active?: number;
+  category_id?: number | null;
+}): ShopProductRow {
+  const now = new Date().toISOString();
+  const maxRow = db.prepare(`SELECT COALESCE(MAX(sort_order), -1) as max_order FROM shop_products`).get() as { max_order: number };
+  const nextOrder = (maxRow?.max_order ?? -1) + 1;
+
+  const info = db.prepare(`
+    INSERT INTO shop_products (
+      shopify_url, title, handle, vendor, short_description,
+      price, compare_at_price, currency, image_url, images_json,
+      in_stock, is_active, sort_order, category_id, last_synced_at, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    data.shopify_url,
+    data.title,
+    data.handle || null,
+    data.vendor || null,
+    data.short_description || null,
+    data.price,
+    data.compare_at_price ?? null,
+    data.currency || "INR",
+    data.image_url || null,
+    data.images_json || "[]",
+    data.in_stock ? 1 : 0,
+    data.is_active === undefined ? 1 : data.is_active ? 1 : 0,
+    nextOrder,
+    data.category_id ?? null,
+    now,
+    now,
+    now
+  );
+
+  return getShopProductById(Number(info.lastInsertRowid))!;
+}
+
+export function updateShopProduct(
+  id: number,
+  fields: Partial<{
+    shopify_url: string;
+    title: string;
+    handle: string | null;
+    vendor: string | null;
+    short_description: string | null;
+    price: number;
+    compare_at_price: number | null;
+    currency: string;
+    image_url: string | null;
+    images_json: string;
+    in_stock: number;
+    is_active: number;
+    sort_order: number;
+    category_id: number | null;
+    last_synced_at: string | null;
+  }>
+): ShopProductRow | undefined {
+  const allowed = [
+    "shopify_url",
+    "title",
+    "handle",
+    "vendor",
+    "short_description",
+    "price",
+    "compare_at_price",
+    "currency",
+    "image_url",
+    "images_json",
+    "in_stock",
+    "is_active",
+    "sort_order",
+    "category_id",
+    "last_synced_at",
+  ] as const;
+
+  const setParts: string[] = [];
+  const values: any[] = [];
+  for (const key of allowed) {
+    if (fields[key] !== undefined) {
+      setParts.push(`${key} = ?`);
+      values.push(fields[key]);
+    }
+  }
+  if (setParts.length === 0) return getShopProductById(id);
+
+  setParts.push(`updated_at = ?`);
+  values.push(new Date().toISOString());
+  values.push(id);
+
+  db.prepare(`UPDATE shop_products SET ${setParts.join(", ")} WHERE id = ?`).run(...values);
+  return getShopProductById(id);
+}
+
+export function deleteShopProduct(id: number): boolean {
+  const res = db.prepare(`DELETE FROM shop_products WHERE id = ?`).run(id);
+  return res.changes > 0;
+}
+
+export function reorderShopProducts(orderedIds: number[]) {
+  const now = new Date().toISOString();
+  const stmt = db.prepare(`UPDATE shop_products SET sort_order = ?, updated_at = ? WHERE id = ?`);
+  const tx = db.transaction(() => {
+    orderedIds.forEach((id, idx) => {
+      stmt.run(idx, now, Number(id));
+    });
+  });
+  tx();
+}
+
 
 
 

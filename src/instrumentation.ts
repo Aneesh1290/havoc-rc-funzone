@@ -6,7 +6,48 @@ export async function register() {
   const g = globalThis as typeof globalThis & {
     __districtAutoSyncStarted?: boolean;
     __districtAutoSyncRunning?: boolean;
+    __shopifyAutoSyncStarted?: boolean;
+    __shopifyAutoSyncRunning?: boolean;
   };
+
+  // --- Shopify Shop Products Auto-Sync (every 30 min by default, low bandwidth) ---
+  if (!g.__shopifyAutoSyncStarted) {
+    g.__shopifyAutoSyncStarted = true;
+    const rawShopInterval = Number(process.env.SHOPIFY_SYNC_INTERVAL_MS || 30 * 60_000);
+    const shopIntervalMs =
+      Number.isFinite(rawShopInterval) && rawShopInterval >= 5 * 60_000
+        ? rawShopInterval
+        : 30 * 60_000;
+
+    const runShopifySync = async () => {
+      if (g.__shopifyAutoSyncRunning) return;
+      g.__shopifyAutoSyncRunning = true;
+      try {
+        const { syncAllShopProductsInternal } = await import("./lib/shopify-fetcher");
+        const res = await syncAllShopProductsInternal();
+        if (res.total > 0) {
+          console.log(
+            `[Shopify Auto-Sync] Synced ${res.synced}/${res.total} product(s)` +
+              (res.failed > 0 ? ` (${res.failed} failed)` : "")
+          );
+        }
+      } catch (err) {
+        console.error("[Shopify Auto-Sync] Unexpected error:", err);
+      } finally {
+        g.__shopifyAutoSyncRunning = false;
+      }
+    };
+
+    const shopInitTimer = setTimeout(runShopifySync, 45_000);
+    if (typeof shopInitTimer.unref === "function") shopInitTimer.unref();
+
+    const shopTimer = setInterval(runShopifySync, shopIntervalMs);
+    if (typeof shopTimer.unref === "function") shopTimer.unref();
+
+    console.log(
+      `[Shopify Auto-Sync] Started background sync every ${Math.round(shopIntervalMs / 60_000)}m`
+    );
+  }
 
   if (g.__districtAutoSyncStarted) return;
   g.__districtAutoSyncStarted = true;

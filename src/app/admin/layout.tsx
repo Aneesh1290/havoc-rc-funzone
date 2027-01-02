@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, CalendarDays, Ticket, Tag, Settings, LogOut, X, Sparkles, Clock, Users, Menu, Layers, PackagePlus, Link2, Sun, Moon, Plus, RotateCcw, Loader2 } from "lucide-react";
+import { LayoutDashboard, CalendarDays, Ticket, Tag, Settings, LogOut, X, Sparkles, Clock, Users, Menu, Layers, PackagePlus, Link2, Sun, Moon, Plus, RotateCcw, Loader2, ShoppingBag } from "lucide-react";
 import { logoutAction } from "../login/actions";
 import { syncDistrictEmailsAction } from "../actions/tickets";
 
@@ -156,6 +156,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { href: "/admin/payment-links", key: "payment-links", label: "Payment Links", icon: Link2 },
     { href: "/admin/tickets", key: "tickets", label: "Ticket Types", icon: Ticket },
     { href: "/admin/addons", key: "addons", label: "Add-ons", icon: PackagePlus },
+    { href: "/admin/shop", key: "shop", label: "Shop Products", icon: ShoppingBag },
     { href: "/admin/vip-perks", key: "vip-perks", label: "VIP Perks (Sims)", icon: Sparkles },
     { href: "/admin/slots", key: "slots", label: "Slots & Dates", icon: Clock },
     { href: "/admin/bands", key: "bands", label: "Band Inventory", icon: Layers },

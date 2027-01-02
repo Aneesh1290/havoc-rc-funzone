@@ -10,11 +10,20 @@ import {
   getSiteSetting,
   getBookedQuantities,
   getTickets,
+  getVipPerks,
   updateBookingScheduleAndContact,
+  updateBookingItemSimulator,
   createRescheduleLink,
   getRescheduleLinkByToken,
   markRescheduleLinkUsed,
 } from "@/lib/db";
+import {
+  getSimPodiumSlots,
+  releaseSimulatorSlots,
+  lockSimulatorSlot,
+  parseSimulatorSlotAssignments,
+  invalidateTakenSlotsCache,
+} from "@/lib/simulator-db";
 import { checkSessionAction } from "@/app/login/actions";
 import { hasUserPermission } from "@/lib/permissions";
 import { formatOrderNumber } from "@/lib/order-utils";
@@ -194,6 +203,8 @@ export async function fetchRescheduleLinkDetailsAction(token: string) {
       primary.payment_status
     );
 
+    const allTickets = getTickets();
+    const allSimulators = getVipPerks(true);
     const timeSlots = getTimeSlots(true).sort((a, b) => a.start_hour - b.start_hour);
     const blockedSlots = getBlockedSlots();
     const mondayOpenRaw = getSiteSetting("monday_open", "0");
@@ -204,6 +215,12 @@ export async function fetchRescheduleLinkDetailsAction(token: string) {
       if (Array.isArray(parsed)) openedSpecificDates = parsed.map(String);
     } catch {}
 
+    // Simulator 30-min slots capped strictly at 10 PM
+    const simSlotsRaw = await getSimPodiumSlots().catch(() => []);
+    const simSlots = simSlotsRaw
+      .filter((s) => s.label && s.startHour < 22)
+      .map((s) => ({ label: s.label, startHour: s.startHour }));
+
     return {
       success: true as const,
       orderCode,
@@ -211,14 +228,52 @@ export async function fetchRescheduleLinkDetailsAction(token: string) {
       currentDate: primary.booking_date,
       currentTimeSlot: primary.time_slot,
       expiresAt: link.expires_at,
-      items: rows.map((r) => ({
-        id: r.id,
-        ticketName: String(r.ticket_name || "Pass").replace(/_/g, " "),
-        quantity: Number(r.quantity || 1),
-        date: r.booking_date,
-        timeSlot: r.time_slot,
-        ticketId: r.ticket_id,
+      items: rows.map((r) => {
+        const ticket = allTickets.find((t) => t.id === r.ticket_id);
+        const ticketNameUpper = String(r.ticket_name || ticket?.name || "").toUpperCase();
+        const hasSimPerk = Boolean(
+          ticket?.has_simulator_perk === 1 ||
+            ticketNameUpper.includes("VIP_PARTICIPANT") ||
+            r.simulator_name ||
+            r.simulator_slot
+        );
+        const perkDurationMins =
+          ticket?.perk_duration_mins || (ticketNameUpper.includes("VIP_PARTICIPANT") ? 60 : 30);
+        const requiredSlotsPerTicket = perkDurationMins >= 60 ? Math.floor(perkDurationMins / 30) : 1;
+
+        let allowedSimNames: string[] | null = null;
+        const rawAllowed = (ticket as any)?.allowed_simulators;
+        if (rawAllowed && typeof rawAllowed === "string" && rawAllowed.trim()) {
+          try {
+            const parsed = JSON.parse(rawAllowed);
+            if (Array.isArray(parsed)) {
+              allowedSimNames = parsed.map((n: any) => String(n).trim());
+            }
+          } catch {}
+        }
+
+        return {
+          id: r.id,
+          ticketName: String(r.ticket_name || "Pass").replace(/_/g, " "),
+          quantity: Number(r.quantity || 1),
+          date: r.booking_date,
+          timeSlot: r.time_slot,
+          ticketId: r.ticket_id,
+          hasSimPerk,
+          perkDurationMins,
+          requiredSlotsPerTicket,
+          simulatorName: r.simulator_name || null,
+          simulatorSlot: r.simulator_slot || null,
+          allowedSimNames,
+        };
+      }),
+      simulators: allSimulators.map((s) => ({
+        id: s.id,
+        name: s.name,
+        category: s.category || "",
+        image: s.image || "",
       })),
+      simSlots,
       timeSlots: timeSlots.map((s) => ({ label: s.label, startHour: s.start_hour })),
       blockedSlots: blockedSlots.map((b) => ({
         bookingDate: b.booking_date,
@@ -241,6 +296,11 @@ export async function submitCustomerRescheduleAction(params: {
   token: string;
   newDate: string;
   newTimeSlot: string;
+  simulatorUpdates?: Array<{
+    itemId: number;
+    simulatorName: string;
+    simulatorSlot: string;
+  }>;
 }) {
   try {
     const cleanToken = (params.token || "").trim();
@@ -296,7 +356,7 @@ export async function submitCustomerRescheduleAction(params: {
       }
     }
 
-    // Perform the reschedule
+    // 1. Update Fun Zone date & time slot
     updateBookingScheduleAndContact({
       orderNumber: link.order_number,
       scope: "order",
@@ -304,9 +364,49 @@ export async function submitCustomerRescheduleAction(params: {
       newTimeSlot,
     });
 
+    // 2. If customer chose new simulator slots, release old Sim Podium locks and book new ones
+    const simUpdates = params.simulatorUpdates || [];
+    const primary = rows[0];
+    if (simUpdates.length > 0) {
+      try {
+        await releaseSimulatorSlots(String(link.order_number));
+      } catch (err) {
+        console.error("[Customer Reschedule] Release old sim slots error:", err);
+      }
+
+      for (const upd of simUpdates) {
+        updateBookingItemSimulator({
+          bookingItemId: upd.itemId,
+          simulatorName: upd.simulatorName,
+          simulatorSlot: upd.simulatorSlot,
+        });
+
+        const assignments = parseSimulatorSlotAssignments(upd.simulatorName, upd.simulatorSlot);
+        for (let i = 0; i < assignments.length; i++) {
+          const a = assignments[i];
+          const sourceOrderId =
+            assignments.length === 1 ? String(link.order_number) : `${link.order_number}_${i + 1}`;
+          try {
+            await lockSimulatorSlot({
+              simulatorName: a.simulatorName,
+              bookingDate: newDate,
+              bookingTime: a.slotLabel,
+              sourceOrderId,
+              customerName: primary?.customer_name || "Guest",
+              customerEmail: primary?.customer_email || "",
+              customerPhone: primary?.customer_phone || "",
+              status: "CONFIRMED",
+            });
+          } catch (err) {
+            console.error("[Customer Reschedule] Lock new sim slot error:", err);
+          }
+        }
+      }
+      invalidateTakenSlotsCache();
+    }
+
     markRescheduleLinkUsed(cleanToken);
 
-    const primary = rows[0];
     const orderCode = formatOrderNumber(
       link.order_number,
       primary?.order_prefix || "PAID",
@@ -323,13 +423,18 @@ export async function submitCustomerRescheduleAction(params: {
         totalAmount: rows.reduce((s, r) => s + Number(r.total_amount || 0), 0),
         paymentStatus: primary.payment_status || "Paid",
         orderUrl: `${getBaseUrl()}/admin/bookings/${link.booking_id}`,
-        items: rows.map((r) => ({
-          ticketName: String(r.ticket_name || "RC Fun Zone Pass").replace(/_/g, " "),
-          quantity: Number(r.quantity || 1),
-          date: newDate,
-          timeSlot: newTimeSlot,
-          itemTotal: Number(r.total_amount || 0),
-        })),
+        items: rows.map((r) => {
+          const simUpd = simUpdates.find((u) => u.itemId === r.id);
+          return {
+            ticketName: String(r.ticket_name || "RC Fun Zone Pass").replace(/_/g, " "),
+            quantity: Number(r.quantity || 1),
+            date: newDate,
+            timeSlot: newTimeSlot,
+            itemTotal: Number(r.total_amount || 0),
+            simulatorName: simUpd?.simulatorName || r.simulator_name || undefined,
+            simulatorSlot: simUpd?.simulatorSlot || r.simulator_slot || undefined,
+          };
+        }),
       }).catch((err) => console.error("[Customer Reschedule] Confirmation email error:", err));
     }
 

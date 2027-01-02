@@ -2,11 +2,12 @@
 
 import { use, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Calendar, Clock, CheckCircle2, AlertCircle, Loader2, ArrowLeft } from "lucide-react";
+import { Calendar, Clock, CheckCircle2, AlertCircle, Loader2, ArrowLeft, Gamepad2 } from "lucide-react";
 import {
   fetchRescheduleLinkDetailsAction,
   submitCustomerRescheduleAction,
 } from "@/app/actions/reschedule";
+import { fetchTakenSimulatorSlotsAction } from "@/app/actions/tickets";
 import { matchesBookingDate } from "@/lib/slot-time-utils";
 
 interface SlotOption {
@@ -18,6 +19,42 @@ interface BlockedOption {
   bookingDate: string;
   timeSlot: string;
   ticketId: number | null;
+}
+
+interface SimOption {
+  id: number;
+  name: string;
+  category: string;
+  image: string;
+}
+
+interface ItemOption {
+  id: number;
+  ticketName: string;
+  quantity: number;
+  date: string;
+  timeSlot: string;
+  ticketId: number;
+  hasSimPerk: boolean;
+  perkDurationMins: number;
+  requiredSlotsPerTicket: number;
+  simulatorName: string | null;
+  simulatorSlot: string | null;
+  allowedSimNames: string[] | null;
+}
+
+function getPassEndHour(passSlot: string): number {
+  if (!passSlot) return 0;
+  const parts = passSlot.split("-");
+  if (parts.length < 2) return 0;
+  const end = parts[1].trim().toUpperCase();
+  const isPM = end.includes("PM");
+  const clean = end.replace(/AM|PM/g, "").trim();
+  let h = parseInt(clean, 10);
+  if (isNaN(h)) return 0;
+  if (isPM && h !== 12) h += 12;
+  if (!isPM && h === 12) h = 0;
+  return h;
 }
 
 export default function CustomerReschedulePage({
@@ -35,7 +72,9 @@ export default function CustomerReschedulePage({
     currentDate: string;
     currentTimeSlot: string;
     expiresAt: string;
-    items: { id: number; ticketName: string; quantity: number; date: string; timeSlot: string; ticketId: number }[];
+    items: ItemOption[];
+    simulators: SimOption[];
+    simSlots: SlotOption[];
     timeSlots: SlotOption[];
     blockedSlots: BlockedOption[];
     mondayOpen: boolean;
@@ -44,6 +83,8 @@ export default function CustomerReschedulePage({
 
   const [newDate, setNewDate] = useState("");
   const [newTimeSlot, setNewTimeSlot] = useState("");
+  const [simSelections, setSimSelections] = useState<Record<number, { simName: string; slotLabel: string }[]>>({});
+  const [takenSimSlots, setTakenSimSlots] = useState<Record<string, string[]>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState<{ orderCode: string; newDate: string; newTimeSlot: string } | null>(null);
@@ -53,6 +94,23 @@ export default function CustomerReschedulePage({
       .then((res) => {
         if (res.success) {
           setDetails(res);
+          // Initialize simulator selection slots for every VIP / simulator-perk item
+          const init: Record<number, { simName: string; slotLabel: string }[]> = {};
+          res.items.forEach((item) => {
+            if (!item.hasSimPerk) return;
+            const allowed = item.allowedSimNames
+              ? res.simulators.filter((s) =>
+                  item.allowedSimNames!.map((n) => n.toLowerCase()).includes(s.name.toLowerCase())
+                )
+              : res.simulators;
+            const defaultSim = allowed[0]?.name || "";
+            const totalNeeded = Math.max(1, item.quantity) * Math.max(1, item.requiredSlotsPerTicket);
+            init[item.id] = Array.from({ length: totalNeeded }, () => ({
+              simName: defaultSim,
+              slotLabel: "",
+            }));
+          });
+          setSimSelections(init);
         } else {
           setLoadError(res.error || "Invalid or expired link.");
         }
@@ -60,12 +118,48 @@ export default function CustomerReschedulePage({
       .finally(() => setIsLoading(false));
   }, [token]);
 
+  const simItems = useMemo(
+    () => (details?.items || []).filter((i) => i.hasSimPerk),
+    [details]
+  );
+
+  // Fetch live taken simulator slots from Sim Podium DB whenever date or chosen simulators change
+  const selectedSimNamesKey = Object.values(simSelections)
+    .flat()
+    .map((s) => s.simName)
+    .filter(Boolean)
+    .sort()
+    .join(",");
+
+  useEffect(() => {
+    if (!newDate || !selectedSimNamesKey) return;
+    let active = true;
+    const uniqueNames = Array.from(new Set(selectedSimNamesKey.split(",").filter(Boolean)));
+    Promise.all(
+      uniqueNames.map(async (simName) => {
+        try {
+          const taken = await fetchTakenSimulatorSlotsAction(simName, newDate);
+          return { simName, taken };
+        } catch {
+          return { simName, taken: [] as string[] };
+        }
+      })
+    ).then((results) => {
+      if (!active) return;
+      const map: Record<string, string[]> = {};
+      results.forEach((r) => {
+        map[r.simName] = r.taken;
+      });
+      setTakenSimSlots(map);
+    });
+    return () => {
+      active = false;
+    };
+  }, [newDate, selectedSimNamesKey]);
+
   const todayIso = useMemo(() => {
     const d = new Date();
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${y}-${m}-${day}`;
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   }, []);
 
   const ticketIds = useMemo(
@@ -80,7 +174,8 @@ export default function CustomerReschedulePage({
     const shortM = d.toLocaleString("en-US", { month: "short" });
     const dayStr = String(d.getDate()).padStart(2, "0");
     const label = `${shortM} ${dayStr}`;
-    const explicitlyOpened = details.openedSpecificDates.includes(label) || details.openedSpecificDates.includes(isoDate);
+    const explicitlyOpened =
+      details.openedSpecificDates.includes(label) || details.openedSpecificDates.includes(isoDate);
     if (isMonday && !details.mondayOpen && !explicitlyOpened) return true;
     return details.blockedSlots.some(
       (b) =>
@@ -105,21 +200,69 @@ export default function CustomerReschedulePage({
         isToday &&
         (now.getHours() > slot.startHour ||
           (now.getHours() === slot.startHour && now.getMinutes() >= 30));
-      return { ...slot, disabled: blocked || passed, reason: blocked ? "Unavailable" : passed ? "Passed" : "" };
+      return { ...slot, disabled: blocked || passed };
     });
   }, [details, newDate, todayIso, ticketIds]);
 
+  const availableSimSlots = useMemo(() => {
+    if (!details) return [];
+    const capped = details.simSlots.filter((s) => s.startHour < 22);
+    if (!newTimeSlot) return capped;
+    const endHour = getPassEndHour(newTimeSlot);
+    const after = capped.filter((s) => s.startHour >= endHour);
+    return after.length > 0 ? after : capped.slice(-4);
+  }, [details, newTimeSlot]);
+
+  const allSimSlotsChosen = simItems.every((item) => {
+    const sels = simSelections[item.id] || [];
+    const needed = Math.max(1, item.quantity) * Math.max(1, item.requiredSlotsPerTicket);
+    return sels.length === needed && sels.every((s) => Boolean(s.simName && s.slotLabel));
+  });
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newDate || !newTimeSlot || isSubmitting) return;
+    if (!newDate || !newTimeSlot || !allSimSlotsChosen || isSubmitting) return;
     setSubmitError(null);
     if (isDateBlocked(newDate)) {
       setSubmitError("That date is closed or unavailable. Please choose another date.");
       return;
     }
+
+    const simulatorUpdates = simItems.map((item) => {
+      const sels = simSelections[item.id] || [];
+      const reqSlots = Math.max(1, item.requiredSlotsPerTicket);
+      const qty = Math.max(1, item.quantity);
+      const simulatorName =
+        sels.length === 1
+          ? sels[0].simName
+          : sels
+              .map((s, i) => {
+                const pNum = Math.floor(i / reqSlots) + 1;
+                return qty > 1 ? `#${i + 1} (P${pNum}): ${s.simName}` : `#${i + 1}: ${s.simName}`;
+              })
+              .join(" | ");
+      const simulatorSlot =
+        sels.length === 1
+          ? sels[0].slotLabel
+          : sels
+              .map((s, i) => {
+                const pNum = Math.floor(i / reqSlots) + 1;
+                return qty > 1
+                  ? `#${i + 1} (P${pNum} - ${s.simName}): ${s.slotLabel}`
+                  : `#${i + 1} (${s.simName}): ${s.slotLabel}`;
+              })
+              .join(" • ");
+      return { itemId: item.id, simulatorName, simulatorSlot };
+    });
+
     setIsSubmitting(true);
     try {
-      const res = await submitCustomerRescheduleAction({ token, newDate, newTimeSlot });
+      const res = await submitCustomerRescheduleAction({
+        token,
+        newDate,
+        newTimeSlot,
+        simulatorUpdates,
+      });
       if (res.success) {
         setConfirmed({ orderCode: res.orderCode, newDate: res.newDate, newTimeSlot: res.newTimeSlot });
       } else {
@@ -131,8 +274,8 @@ export default function CustomerReschedulePage({
   };
 
   return (
-    <div className="min-h-[calc(100vh-80px)] bg-[#f8f9fa] py-10 px-4 flex items-start justify-center">
-      <div className="w-full max-w-xl bg-white rounded-3xl border border-gray-100 shadow-xl p-6 sm:p-8 space-y-6">
+    <div className="min-h-[calc(100vh-80px)] bg-[#f8f9fa] py-8 px-4 flex items-start justify-center">
+      <div className="w-full max-w-2xl bg-white rounded-3xl border border-gray-100 shadow-xl p-6 sm:p-8 space-y-6">
         {isLoading ? (
           <div className="py-12 text-center space-y-3 text-gray-500">
             <Loader2 className="w-8 h-8 animate-spin mx-auto text-[#ff5a1f]" />
@@ -168,7 +311,7 @@ export default function CustomerReschedulePage({
               </span>
             </div>
             <p className="text-xs text-gray-500">
-              A confirmation email has been sent if an email address is on file. We look forward to seeing you!
+              Any simulator reservations have also been updated. See you at Havoc RC Fun Zone!
             </p>
             <div className="pt-2">
               <Link
@@ -205,8 +348,17 @@ export default function CustomerReschedulePage({
                   <Clock className="w-4 h-4 text-[#ff5a1f]" /> {details.currentTimeSlot}
                 </span>
               </div>
-              <div className="text-gray-600 pt-1 border-t border-gray-200/80">
-                {details.items.map((it) => `${it.quantity}× ${it.ticketName}`).join(", ")}
+              <div className="text-gray-600 pt-1 border-t border-gray-200/80 space-y-0.5">
+                {details.items.map((it) => (
+                  <div key={it.id}>
+                    {it.quantity}× {it.ticketName}
+                    {it.simulatorName && it.simulatorSlot && (
+                      <span className="text-gray-500">
+                        {" "}— Simulator: {it.simulatorName} ({it.simulatorSlot})
+                      </span>
+                    )}
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -246,7 +398,17 @@ export default function CustomerReschedulePage({
                       key={slot.label}
                       type="button"
                       disabled={slot.disabled}
-                      onClick={() => setNewTimeSlot(slot.label)}
+                      onClick={() => {
+                        setNewTimeSlot(slot.label);
+                        // Clear previously picked sim slots when visit slot changes
+                        setSimSelections((prev) => {
+                          const next: Record<number, { simName: string; slotLabel: string }[]> = {};
+                          for (const [k, arr] of Object.entries(prev)) {
+                            next[Number(k)] = arr.map((s) => ({ ...s, slotLabel: "" }));
+                          }
+                          return next;
+                        });
+                      }}
                       className={`px-3 py-2.5 rounded-xl text-xs font-bold border transition-all ${
                         newTimeSlot === slot.label
                           ? "bg-[#ff5a1f] text-white border-[#ff5a1f] shadow-md shadow-[#ff5a1f]/20"
@@ -262,6 +424,111 @@ export default function CustomerReschedulePage({
               )}
             </div>
 
+            {/* Simulator Rig & Slot Picker (only when booking includes VIP simulator perk) */}
+            {simItems.length > 0 && newDate && newTimeSlot && !isDateBlocked(newDate) && (
+              <div className="p-4 sm:p-5 rounded-2xl bg-orange-50/40 border border-orange-200 space-y-4">
+                <div className="flex items-center gap-2">
+                  <Gamepad2 className="w-5 h-5 text-[#ff5a1f]" />
+                  <div>
+                    <h2 className="text-sm font-black text-[#0d1b2a]">Select New Simulator Slot(s)</h2>
+                    <p className="text-[11px] text-gray-600">
+                      Your previous simulator reservation will be released automatically once you confirm.
+                    </p>
+                  </div>
+                </div>
+
+                {simItems.map((item) => {
+                  const allowedSims = item.allowedSimNames
+                    ? details.simulators.filter((s) =>
+                        item.allowedSimNames!.map((n) => n.toLowerCase()).includes(s.name.toLowerCase())
+                      )
+                    : details.simulators;
+                  const sels = simSelections[item.id] || [];
+                  const reqSlots = Math.max(1, item.requiredSlotsPerTicket);
+
+                  return (
+                    <div key={item.id} className="space-y-3">
+                      <div className="text-xs font-black uppercase tracking-wider text-gray-700">
+                        {item.ticketName} ({item.quantity} {item.quantity === 1 ? "person" : "people"})
+                      </div>
+                      {sels.map((sel, globalIdx) => {
+                        const pNum = Math.floor(globalIdx / reqSlots) + 1;
+                        const sNum = (globalIdx % reqSlots) + 1;
+                        const takenForSim = takenSimSlots[sel.simName] || [];
+
+                        return (
+                          <div key={globalIdx} className="bg-white rounded-xl border border-orange-200/80 p-3.5 space-y-3">
+                            <div className="text-xs font-bold text-[#0d1b2a]">
+                              Participant {pNum} {reqSlots > 1 ? `• Session ${sNum} (30 mins)` : "• 30-min session"}
+                            </div>
+
+                            <select
+                              value={sel.simName}
+                              onChange={(e) => {
+                                const newSim = e.target.value;
+                                setSimSelections((prev) => {
+                                  const arr = [...(prev[item.id] || [])];
+                                  arr[globalIdx] = { simName: newSim, slotLabel: "" };
+                                  return { ...prev, [item.id]: arr };
+                                });
+                              }}
+                              className="w-full rounded-lg border border-gray-300 bg-gray-50 px-3 py-2 text-xs font-bold text-gray-900"
+                            >
+                              {allowedSims.map((s) => (
+                                <option key={s.id} value={s.name}>
+                                  {s.name} {s.category ? `(${s.category})` : ""}
+                                </option>
+                              ))}
+                            </select>
+
+                            <div className="flex flex-wrap gap-1.5">
+                              {availableSimSlots.map((slot) => {
+                                const isSelected = sel.slotLabel === slot.label;
+                                const isTakenDb = takenForSim.includes(slot.label);
+                                const isTakenLocally = Object.entries(simSelections).some(([idStr, arr]) =>
+                                  arr.some(
+                                    (other, oIdx) =>
+                                      !(Number(idStr) === item.id && oIdx === globalIdx) &&
+                                      other.simName === sel.simName &&
+                                      other.slotLabel === slot.label
+                                  )
+                                );
+                                const isDisabled = isTakenDb || isTakenLocally;
+
+                                return (
+                                  <button
+                                    key={slot.label}
+                                    type="button"
+                                    disabled={isDisabled}
+                                    onClick={() => {
+                                      setSimSelections((prev) => {
+                                        const arr = [...(prev[item.id] || [])];
+                                        arr[globalIdx] = { ...arr[globalIdx], slotLabel: slot.label };
+                                        return { ...prev, [item.id]: arr };
+                                      });
+                                    }}
+                                    className={`px-2.5 py-1.5 rounded-full text-[11px] font-bold border transition-all ${
+                                      isSelected
+                                        ? "bg-[#ff5a1f] text-white border-[#ff5a1f]"
+                                        : isDisabled
+                                        ? "bg-red-50 text-red-400 border-red-200 cursor-not-allowed line-through opacity-60"
+                                        : "bg-white text-gray-700 border-gray-200 hover:border-[#ff5a1f] cursor-pointer"
+                                    }`}
+                                  >
+                                    {slot.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             {submitError && (
               <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-bold text-red-700">
                 {submitError}
@@ -270,11 +537,15 @@ export default function CustomerReschedulePage({
 
             <button
               type="submit"
-              disabled={!newDate || !newTimeSlot || isDateBlocked(newDate) || isSubmitting}
+              disabled={!newDate || !newTimeSlot || !allSimSlotsChosen || isDateBlocked(newDate) || isSubmitting}
               className="w-full py-3.5 rounded-xl bg-[#ff5a1f] hover:bg-[#e04812] text-white font-bold text-sm uppercase tracking-wider shadow-lg shadow-[#ff5a1f]/20 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-2"
             >
               {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
-              {isSubmitting ? "Updating Booking…" : "Confirm New Slot"}
+              {isSubmitting
+                ? "Updating Booking…"
+                : !allSimSlotsChosen && simItems.length > 0 && newDate && newTimeSlot
+                ? "Select Simulator Slot(s) First"
+                : "Confirm New Slot"}
             </button>
 
             <p className="text-[11px] text-center text-gray-400">

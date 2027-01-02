@@ -190,7 +190,14 @@ export default function CustomerReschedulePage({
     if (!details) return [];
     const now = new Date();
     const isToday = newDate === todayIso;
+    const isCurrentDateSelected =
+      Boolean(newDate) &&
+      (newDate === details.currentDate || matchesBookingDate(details.currentDate, newDate));
+    const currentSlotNorm = (details.currentTimeSlot || "").replace(/\s+/g, "").toUpperCase();
     return details.timeSlots.map((slot) => {
+      const isSameAsCurrent =
+        isCurrentDateSelected &&
+        slot.label.replace(/\s+/g, "").toUpperCase() === currentSlotNorm;
       const blocked = details.blockedSlots.some(
         (b) =>
           matchesBookingDate(b.bookingDate, newDate) &&
@@ -201,7 +208,11 @@ export default function CustomerReschedulePage({
         isToday &&
         (now.getHours() > slot.startHour ||
           (now.getHours() === slot.startHour && now.getMinutes() >= 30));
-      return { ...slot, disabled: blocked || passed };
+      return {
+        ...slot,
+        disabled: blocked || passed || isSameAsCurrent,
+        isSameAsCurrent,
+      };
     });
   }, [details, newDate, todayIso, ticketIds]);
 
@@ -449,12 +460,19 @@ export default function CustomerReschedulePage({
                       className={`px-3 py-2.5 rounded-xl text-xs font-bold border transition-all ${
                         newTimeSlot === slot.label
                           ? "bg-[#ff5a1f] text-white border-[#ff5a1f] shadow-md shadow-[#ff5a1f]/20"
+                          : slot.isSameAsCurrent
+                          ? "bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed"
                           : slot.disabled
                           ? "bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed line-through"
                           : "bg-white text-gray-800 border-gray-200 hover:border-[#ff5a1f] cursor-pointer"
                       }`}
                     >
                       {slot.label}
+                      {slot.isSameAsCurrent && (
+                        <span className="block text-[9px] font-semibold text-gray-400 mt-0.5">
+                          Current Slot
+                        </span>
+                      )}
                     </button>
                   ))}
                 </div>

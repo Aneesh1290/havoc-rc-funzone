@@ -29,6 +29,7 @@ import {
 import { getSubcategoryBandsAction } from "@/app/actions/color-inventory";
 import { formatOrderNumber, formatDateTime, parseDistrictBillingBreakdown } from "@/lib/order-utils";
 import { getSlotWristbandColor, getWristbandBadgeStyle } from "@/lib/slotColors";
+import { createAndSendRescheduleLinkAction } from "@/app/actions/reschedule";
 import { hasUserPermission } from "@/lib/permissions";
 import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Edit2, Check, User, CreditCard, Tag, X, Building2, Printer, Sparkles, GraduationCap, PartyPopper, Briefcase, Flag, Users, Send, ExternalLink, Loader2, Plus, Trash2, Calendar, Clock, ArrowUpCircle, Phone, Mail, RotateCcw, Gamepad2 } from "lucide-react";
 import Link from "next/link";
@@ -911,6 +912,16 @@ export default function OrderDetailPage() {
         String(sessionUser.username || "").toLowerCase() === "admin")
   );
   const [isTogglingReconciled, setIsTogglingReconciled] = useState(false);
+  const [rescheduleMenuOpen, setRescheduleMenuOpen] = useState(false);
+  const [isSendingRescheduleLink, setIsSendingRescheduleLink] = useState(false);
+  const [rescheduleLinkModal, setRescheduleLinkModal] = useState<{
+    rescheduleUrl: string;
+    waMeUrl: string;
+    emailSent: boolean;
+    orderCode: string;
+    customerName: string;
+  } | null>(null);
+  const [copiedRescheduleLink, setCopiedRescheduleLink] = useState(false);
 
   useEffect(() => {
     loadBooking();
@@ -1459,16 +1470,136 @@ export default function OrderDetailPage() {
             </div>
           )}
 
-          {/* Direct Reschedule Order Button */}
+          {/* Reschedule Dropdown (Manual Reschedule or Send Customer Link) */}
           {canManageStatus && !isCanceled && (
-            <button
-              onClick={() => handleOpenRescheduleModal()}
-              className="px-4 py-2.5 rounded-full bg-white hover:bg-gray-50 text-gray-700 font-bold text-xs flex items-center gap-1.5 shadow-xs transition-all border border-gray-200"
-              title="Reschedule booking date and time slot"
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setRescheduleMenuOpen(!rescheduleMenuOpen);
+                  setPaymentMenuOpen(false);
+                  setActionMenuOpen(false);
+                }}
+                disabled={isSendingRescheduleLink}
+                className="px-4 py-2.5 rounded-full bg-white hover:bg-gray-50 text-gray-700 font-bold text-xs flex items-center gap-1.5 shadow-xs transition-all border border-gray-200 cursor-pointer disabled:opacity-60"
+                title="Reschedule booking or send self-reschedule link to customer"
+              >
+                {isSendingRescheduleLink ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600" />
+                ) : (
+                  <Calendar className="w-3.5 h-3.5 text-indigo-600" />
+                )}
+                <span>Reschedule</span>
+                <ChevronDown className="w-3.5 h-3.5 text-gray-400" />
+              </button>
+
+              {rescheduleMenuOpen && (
+                <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-gray-100 py-1.5 z-40">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRescheduleMenuOpen(false);
+                      handleOpenRescheduleModal();
+                    }}
+                    className="w-full px-4 py-2.5 text-left text-xs font-bold text-gray-700 hover:bg-indigo-50 hover:text-indigo-700 flex items-center gap-2 cursor-pointer"
+                  >
+                    <Calendar className="w-3.5 h-3.5" />
+                    <span>Reschedule Now</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setRescheduleMenuOpen(false);
+                      setIsSendingRescheduleLink(true);
+                      try {
+                        const res = await createAndSendRescheduleLinkAction(booking.id);
+                        if (res.success) {
+                          setCopiedRescheduleLink(false);
+                          setRescheduleLinkModal({
+                            rescheduleUrl: res.rescheduleUrl,
+                            waMeUrl: res.waMeUrl,
+                            emailSent: res.emailSent,
+                            orderCode: res.orderCode,
+                            customerName: res.customerName,
+                          });
+                        } else {
+                          alert(res.error || "Failed to generate reschedule link.");
+                        }
+                      } finally {
+                        setIsSendingRescheduleLink(false);
+                      }
+                    }}
+                    className="w-full px-4 py-2.5 text-left text-xs font-bold text-gray-700 hover:bg-orange-50 hover:text-[#ff5a1f] flex items-center gap-2 cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Send Reschedule Link</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Generated Reschedule Link Share Modal */}
+          {rescheduleLinkModal && (
+            <div
+              className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+              onClick={() => setRescheduleLinkModal(null)}
             >
-              <Calendar className="w-3.5 h-3.5 text-indigo-600" />
-              <span>Reschedule</span>
-            </button>
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="bg-white rounded-3xl w-full max-w-md p-6 shadow-2xl border border-gray-100 space-y-4"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="text-lg font-black text-gray-900">Reschedule Link Ready</h3>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      For {rescheduleLinkModal.customerName} ({rescheduleLinkModal.orderCode}) • Valid 48 hours
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRescheduleLinkModal(null)}
+                    className="p-1 text-gray-400 hover:text-gray-700 cursor-pointer"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                {rescheduleLinkModal.emailSent && (
+                  <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800">
+                    ✓ Email sent to customer automatically!
+                  </div>
+                )}
+
+                <div className="p-3 rounded-xl bg-gray-50 border border-gray-200 text-xs font-mono text-gray-700 break-all">
+                  {rescheduleLinkModal.rescheduleUrl}
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(rescheduleLinkModal.rescheduleUrl);
+                      setCopiedRescheduleLink(true);
+                    }}
+                    className="flex-1 py-2.5 px-4 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-xs font-bold text-gray-700 cursor-pointer"
+                  >
+                    {copiedRescheduleLink ? "✓ Copied!" : "Copy Link"}
+                  </button>
+                  {rescheduleLinkModal.waMeUrl && (
+                    <a
+                      href={rescheduleLinkModal.waMeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold text-center inline-flex items-center justify-center gap-1.5"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      Send on WhatsApp
+                    </a>
+                  )}
+                </div>
+              </div>
+            </div>
           )}
 
           {/* Collect Payment dropdown matching screenshot - only if user has payment permission */}

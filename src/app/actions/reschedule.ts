@@ -1,0 +1,318 @@
+"use server";
+
+import crypto from "crypto";
+import { revalidatePath } from "next/cache";
+import {
+  getBookingById,
+  getBookingsByOrderNumber,
+  getTimeSlots,
+  getBlockedSlots,
+  getSiteSetting,
+  getBookedQuantities,
+  getTickets,
+  updateBookingScheduleAndContact,
+  createRescheduleLink,
+  getRescheduleLinkByToken,
+  markRescheduleLinkUsed,
+} from "@/lib/db";
+import { checkSessionAction } from "@/app/login/actions";
+import { hasUserPermission } from "@/lib/permissions";
+import { formatOrderNumber } from "@/lib/order-utils";
+import { matchesBookingDate } from "@/lib/slot-time-utils";
+import { sendBookingConfirmationEmail } from "@/lib/email";
+
+function getBaseUrl(): string {
+  return (
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    process.env.APP_BASE_URL ||
+    "https://havocrcfunzone.in"
+  ).replace(/\/$/, "");
+}
+
+function buildWhatsAppRescheduleUrl(phone: string, message: string): string {
+  const digits = (phone || "").replace(/\D/g, "");
+  const cleanPhone = digits.length === 10 ? `91${digits}` : digits;
+  return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
+}
+
+export async function createAndSendRescheduleLinkAction(bookingId: number) {
+  try {
+    const session = await checkSessionAction();
+    if (
+      !session ||
+      (!hasUserPermission(session, "bookings:status") &&
+        !hasUserPermission(session, "bookings:payment") &&
+        !hasUserPermission(session, "bookings:checkin"))
+    ) {
+      return { success: false as const, error: "Access denied: Staff permission required." };
+    }
+
+    const booking = getBookingById(bookingId) as any;
+    if (!booking) {
+      return { success: false as const, error: "Booking not found." };
+    }
+    const statusLower = String(booking.fulfillment_status || "").toLowerCase();
+    if (statusLower === "canceled" || statusLower === "cancelled") {
+      return { success: false as const, error: "Cannot send a reschedule link for a canceled order." };
+    }
+
+    const orderNumber = booking.order_number || booking.id;
+    const token = crypto.randomBytes(18).toString("hex");
+    const link = createRescheduleLink({
+      token,
+      orderNumber,
+      bookingId: booking.id,
+      createdBy: session.username || "staff",
+      expiryHours: 48,
+    });
+
+    const orderCode = formatOrderNumber(
+      orderNumber,
+      booking.order_prefix || "PAID",
+      booking.payment_status
+    );
+    const rescheduleUrl = `${getBaseUrl()}/reschedule/${token}`;
+
+    const waMessage =
+      `Hi ${booking.customer_name || "Guest"},\n\n` +
+      `You can reschedule your Havoc RC Fun Zone booking (${orderCode}) using the link below:\n` +
+      `${rescheduleUrl}\n\n` +
+      `This link is valid for 48 hours and can be used once.\n\n` +
+      `— Havoc RC Fun Zone`;
+
+    const waMeUrl = booking.customer_phone
+      ? buildWhatsAppRescheduleUrl(booking.customer_phone, waMessage)
+      : "";
+
+    let emailSent = false;
+    if (booking.customer_email) {
+      try {
+        await sendBookingConfirmationEmail({
+          orderId: `${orderCode} (Reschedule Link)`,
+          customerName: booking.customer_name || "Guest",
+          customerEmail: booking.customer_email,
+          customerPhone: booking.customer_phone || "",
+          totalAmount: 0,
+          paymentStatus: booking.payment_status || "Paid",
+          orderUrl: rescheduleUrl,
+          items: [
+            {
+              ticketName: `Reschedule your visit here: ${rescheduleUrl}`,
+              quantity: 1,
+              date: booking.booking_date,
+              timeSlot: booking.time_slot,
+              itemTotal: 0,
+            },
+          ],
+        });
+        emailSent = true;
+      } catch (err) {
+        console.error("[Reschedule Link] Email send error:", err);
+      }
+    }
+
+    return {
+      success: true as const,
+      token,
+      rescheduleUrl,
+      waMeUrl,
+      emailSent,
+      expiresAt: link.expires_at,
+      orderCode,
+      customerName: booking.customer_name || "Guest",
+      customerEmail: booking.customer_email || "",
+      customerPhone: booking.customer_phone || "",
+    };
+  } catch (err: any) {
+    return { success: false as const, error: err?.message || "Failed to generate reschedule link." };
+  }
+}
+
+export async function fetchRescheduleLinkDetailsAction(token: string) {
+  try {
+    const cleanToken = (token || "").trim();
+    if (!cleanToken) {
+      return { success: false as const, reason: "invalid" as const, error: "Invalid reschedule link." };
+    }
+
+    const link = getRescheduleLinkByToken(cleanToken);
+    if (!link) {
+      return { success: false as const, reason: "invalid" as const, error: "Reschedule link not found." };
+    }
+
+    if (link.status === "used") {
+      return {
+        success: false as const,
+        reason: "used" as const,
+        error: "This reschedule link has already been used.",
+        usedAt: link.used_at,
+      };
+    }
+
+    if (new Date(link.expires_at).getTime() < Date.now()) {
+      return {
+        success: false as const,
+        reason: "expired" as const,
+        error: "This reschedule link has expired. Please contact Havoc RC Fun Zone for a new link.",
+      };
+    }
+
+    const rows = getBookingsByOrderNumber(link.order_number) as any[];
+    if (!rows || rows.length === 0) {
+      return { success: false as const, reason: "invalid" as const, error: "Associated booking not found." };
+    }
+
+    const primary = rows[0];
+    const orderCode = formatOrderNumber(
+      link.order_number,
+      primary.order_prefix || "PAID",
+      primary.payment_status
+    );
+
+    const timeSlots = getTimeSlots(true).sort((a, b) => a.start_hour - b.start_hour);
+    const blockedSlots = getBlockedSlots();
+    const mondayOpenRaw = getSiteSetting("monday_open", "0");
+    const mondayOpen = mondayOpenRaw === "1" || mondayOpenRaw.toLowerCase() === "true";
+    let openedSpecificDates: string[] = [];
+    try {
+      const parsed = JSON.parse(getSiteSetting("opened_specific_dates", "[]"));
+      if (Array.isArray(parsed)) openedSpecificDates = parsed.map(String);
+    } catch {}
+
+    return {
+      success: true as const,
+      orderCode,
+      customerName: primary.customer_name || "Guest",
+      currentDate: primary.booking_date,
+      currentTimeSlot: primary.time_slot,
+      expiresAt: link.expires_at,
+      items: rows.map((r) => ({
+        id: r.id,
+        ticketName: String(r.ticket_name || "Pass").replace(/_/g, " "),
+        quantity: Number(r.quantity || 1),
+        date: r.booking_date,
+        timeSlot: r.time_slot,
+        ticketId: r.ticket_id,
+      })),
+      timeSlots: timeSlots.map((s) => ({ label: s.label, startHour: s.start_hour })),
+      blockedSlots: blockedSlots.map((b) => ({
+        bookingDate: b.booking_date,
+        timeSlot: b.time_slot,
+        ticketId: b.ticket_id ?? null,
+      })),
+      mondayOpen,
+      openedSpecificDates,
+    };
+  } catch (err: any) {
+    return {
+      success: false as const,
+      reason: "invalid" as const,
+      error: err?.message || "Failed to load reschedule details.",
+    };
+  }
+}
+
+export async function submitCustomerRescheduleAction(params: {
+  token: string;
+  newDate: string;
+  newTimeSlot: string;
+}) {
+  try {
+    const cleanToken = (params.token || "").trim();
+    const newDate = (params.newDate || "").trim();
+    const newTimeSlot = (params.newTimeSlot || "").trim();
+
+    if (!cleanToken || !newDate || !newTimeSlot) {
+      return { success: false as const, error: "Please select both a new date and time slot." };
+    }
+
+    const link = getRescheduleLinkByToken(cleanToken);
+    if (!link) return { success: false as const, error: "Invalid reschedule link." };
+    if (link.status === "used") {
+      return { success: false as const, error: "This reschedule link has already been used." };
+    }
+    if (new Date(link.expires_at).getTime() < Date.now()) {
+      return { success: false as const, error: "This reschedule link has expired." };
+    }
+
+    // Check blocked date/slot
+    const blockedSlots = getBlockedSlots();
+    const rows = getBookingsByOrderNumber(link.order_number) as any[];
+    const ticketIds = new Set(rows.map((r) => Number(r.ticket_id)));
+
+    const isBlocked = blockedSlots.some(
+      (b) =>
+        matchesBookingDate(b.booking_date, newDate) &&
+        (b.time_slot === "ALL_DAY" || b.time_slot === newTimeSlot) &&
+        (!b.ticket_id || ticketIds.has(Number(b.ticket_id)))
+    );
+    if (isBlocked) {
+      return { success: false as const, error: "That date or time slot is currently unavailable. Please choose another." };
+    }
+
+    // Check capacity for each ticket type in this order
+    const allTickets = getTickets();
+    const booked = getBookedQuantities(newDate, newTimeSlot);
+    const neededByTicket = new Map<number, number>();
+    for (const r of rows) {
+      const tid = Number(r.ticket_id);
+      neededByTicket.set(tid, (neededByTicket.get(tid) || 0) + Number(r.quantity || 1));
+    }
+    for (const [tid, qtyNeeded] of neededByTicket.entries()) {
+      const tObj = allTickets.find((t) => t.id === tid);
+      if (!tObj || tObj.is_addon) continue;
+      const bookedQty = booked.find((b) => b.ticket_id === tid)?.total_booked || 0;
+      const available = Math.max(0, tObj.capacity - bookedQty);
+      if (qtyNeeded > available) {
+        return {
+          success: false as const,
+          error: `Only ${available} slot(s) left for ${tObj.name.replace(/_/g, " ")} at ${newTimeSlot}. Please pick another slot.`,
+        };
+      }
+    }
+
+    // Perform the reschedule
+    updateBookingScheduleAndContact({
+      orderNumber: link.order_number,
+      scope: "order",
+      newDate,
+      newTimeSlot,
+    });
+
+    markRescheduleLinkUsed(cleanToken);
+
+    const primary = rows[0];
+    const orderCode = formatOrderNumber(
+      link.order_number,
+      primary?.order_prefix || "PAID",
+      primary?.payment_status
+    );
+
+    // Send confirmation email with updated slot
+    if (primary?.customer_email) {
+      sendBookingConfirmationEmail({
+        orderId: orderCode,
+        customerName: primary.customer_name || "Guest",
+        customerEmail: primary.customer_email,
+        customerPhone: primary.customer_phone || "",
+        totalAmount: rows.reduce((s, r) => s + Number(r.total_amount || 0), 0),
+        paymentStatus: primary.payment_status || "Paid",
+        orderUrl: `${getBaseUrl()}/admin/bookings/${link.booking_id}`,
+        items: rows.map((r) => ({
+          ticketName: String(r.ticket_name || "RC Fun Zone Pass").replace(/_/g, " "),
+          quantity: Number(r.quantity || 1),
+          date: newDate,
+          timeSlot: newTimeSlot,
+          itemTotal: Number(r.total_amount || 0),
+        })),
+      }).catch((err) => console.error("[Customer Reschedule] Confirmation email error:", err));
+    }
+
+    revalidatePath("/admin/bookings");
+    revalidatePath(`/admin/bookings/${link.booking_id}`);
+
+    return { success: true as const, orderCode, newDate, newTimeSlot };
+  } catch (err: any) {
+    return { success: false as const, error: err?.message || "Failed to reschedule booking." };
+  }
+}

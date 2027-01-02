@@ -4348,6 +4348,70 @@ export function reorderShopProducts(orderedIds: number[]) {
   tx();
 }
 
+// ---------------------------------------------------------------------------
+// Customer Self-Reschedule Links
+// ---------------------------------------------------------------------------
+db.exec(`
+  CREATE TABLE IF NOT EXISTS reschedule_links (
+    token TEXT PRIMARY KEY,
+    order_number INTEGER NOT NULL,
+    booking_id INTEGER NOT NULL,
+    status TEXT DEFAULT 'pending',
+    expires_at TEXT NOT NULL,
+    created_by TEXT,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    used_at TEXT
+  )
+`);
+
+export interface RescheduleLinkRow {
+  token: string;
+  order_number: number;
+  booking_id: number;
+  status: string;
+  expires_at: string;
+  created_by: string | null;
+  created_at: string;
+  used_at: string | null;
+}
+
+export function createRescheduleLink(params: {
+  token: string;
+  orderNumber: number;
+  bookingId: number;
+  createdBy?: string | null;
+  expiryHours?: number;
+}): RescheduleLinkRow {
+  const now = new Date();
+  const expires = new Date(now.getTime() + (params.expiryHours ?? 48) * 60 * 60 * 1000);
+  db.prepare(`
+    INSERT INTO reschedule_links (token, order_number, booking_id, status, expires_at, created_by, created_at)
+    VALUES (?, ?, ?, 'pending', ?, ?, ?)
+  `).run(
+    params.token,
+    params.orderNumber,
+    params.bookingId,
+    expires.toISOString(),
+    params.createdBy || null,
+    now.toISOString()
+  );
+  return getRescheduleLinkByToken(params.token)!;
+}
+
+export function getRescheduleLinkByToken(token: string): RescheduleLinkRow | undefined {
+  return db
+    .prepare(`SELECT * FROM reschedule_links WHERE token = ?`)
+    .get(token) as RescheduleLinkRow | undefined;
+}
+
+export function markRescheduleLinkUsed(token: string) {
+  db.prepare(`
+    UPDATE reschedule_links
+    SET status = 'used', used_at = ?
+    WHERE token = ?
+  `).run(new Date().toISOString(), token);
+}
+
 
 
 

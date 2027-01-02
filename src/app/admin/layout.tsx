@@ -262,23 +262,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           })}
         </nav>
 
-        <div className="p-4 border-t border-gray-800 space-y-2">
-          {(!sessionUser ||
-            String(sessionUser.role || "").toLowerCase() === "administrator" ||
-            String(sessionUser.role || "").toLowerCase() === "super_admin" ||
-            String(sessionUser.role || "").toLowerCase() === "super admin" ||
-            String(sessionUser.username || "").toLowerCase() === "admin") && (
-            <button
-              type="button"
-              onClick={handleDownloadBackup}
-              disabled={isDownloadingBackup}
-              className="flex items-center justify-center gap-2 px-4 py-2.5 w-full rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-bold text-sm transition-colors cursor-pointer disabled:opacity-50"
-              title="Download full SQLite (.db) backup of Havoc RC Fun Zone"
-            >
-              <span>{isDownloadingBackup ? "⏳" : "💾"}</span>
-              <span>{isDownloadingBackup ? "Preparing Backup..." : "Download Backup"}</span>
-            </button>
-          )}
+        <div className="p-4 border-t border-gray-800">
           <form action={logoutAction}>
             <button type="submit" className="flex items-center gap-3 px-4 py-3 w-full rounded-xl text-gray-400 hover:bg-red-500/10 hover:text-red-400 font-medium transition-colors">
               <LogOut className="w-5 h-5" />
@@ -363,6 +347,23 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               )}
               <span>{isDarkMode ? "Dark Mode" : "Light Mode"}</span>
             </button>
+
+            {(!sessionUser ||
+              String(sessionUser.role || "").toLowerCase() === "administrator" ||
+              String(sessionUser.role || "").toLowerCase() === "super_admin" ||
+              String(sessionUser.role || "").toLowerCase() === "super admin" ||
+              String(sessionUser.username || "").toLowerCase() === "admin") && (
+              <button
+                type="button"
+                onClick={handleDownloadBackup}
+                disabled={isDownloadingBackup}
+                title="Download full SQLite (.db) backup of Havoc RC Fun Zone"
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 shadow-2xs transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
+              >
+                <span>{isDownloadingBackup ? "⏳" : "💾"}</span>
+                <span>{isDownloadingBackup ? "Backing up..." : "Download Backup"}</span>
+              </button>
+            )}
 
             <div 
               className="flex items-center gap-2.5 sm:gap-3 cursor-pointer hover:bg-gray-100 p-1.5 sm:p-2 rounded-xl transition-colors"

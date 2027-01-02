@@ -390,7 +390,23 @@ export default function OrderDetailPage() {
     }
   };
 
-  // Synchronize upgradeSimSelections length when target upgrade ticket changes
+  // Helper to filter simulator rigs strictly to a ticket's allowed_simulators list
+  const getAllowedSimulatorsForTicket = (ticket?: any) => {
+    const rawAllowed = ticket?.allowed_simulators;
+    if (!rawAllowed || typeof rawAllowed !== "string" || !rawAllowed.trim()) {
+      return availableSimulators;
+    }
+    try {
+      const parsed = JSON.parse(rawAllowed);
+      if (Array.isArray(parsed)) {
+        const allowSet = new Set(parsed.map((n: any) => String(n).trim().toLowerCase()));
+        return availableSimulators.filter(s => allowSet.has(s.name.trim().toLowerCase()));
+      }
+    } catch {}
+    return availableSimulators;
+  };
+
+  // Synchronize upgradeSimSelections length & allowed simulator rigs when target upgrade ticket changes
   useEffect(() => {
     if (!isUpgradeModalOpen || !upgradingItem || !targetUpgradeTicketId) return;
     const selectedTarget = upgradeTicketsList.find(t => t.id === Number(targetUpgradeTicketId));
@@ -402,21 +418,31 @@ export default function OrderDetailPage() {
     );
     if (!isTargetVip) return;
 
+    const allowedSims = getAllowedSimulatorsForTicket(selectedTarget);
+    const allowedNameSet = new Set(allowedSims.map(s => s.name.trim().toLowerCase()));
     const perkDuration = selectedTarget.perk_duration_mins || (selectedTarget.name.toUpperCase().includes("VIP_PARTICIPANT") ? 60 : 30);
     const requiredSlotsPerTicket = perkDuration >= 60 ? Math.floor(perkDuration / 30) : 1;
     const maxQty = Math.max(1, upgradingItem.quantity || 1);
     const qty = Math.min(maxQty, Math.max(1, upgradeQty || 1));
     const totalNeeded = qty * requiredSlotsPerTicket;
-    const defaultSimName = availableSimulators[0]?.name || "Flight Sim Pro (Airbus Edition)";
+    const defaultSimName = allowedSims[0]?.name || "";
     const itemDate = upgradingItem.booking_date || booking?.booking_date || new Date().toISOString().split("T")[0];
 
     setUpgradeSimSelections(prev => {
-      if (prev.length === totalNeeded) return prev;
       const next = [...prev];
       while (next.length < totalNeeded) {
         next.push({ simName: defaultSimName, simSlot: "" });
       }
-      const sliced = next.slice(0, totalNeeded);
+      const sliced = next.slice(0, totalNeeded).map(s => {
+        if (allowedSims.length > 0 && (!s.simName || !allowedNameSet.has(s.simName.trim().toLowerCase()))) {
+          return { simName: defaultSimName, simSlot: "" };
+        }
+        return s;
+      });
+      const changed =
+        sliced.length !== prev.length ||
+        sliced.some((s, i) => s.simName !== prev[i]?.simName || s.simSlot !== prev[i]?.simSlot);
+      if (!changed) return prev;
       sliced.forEach(s => {
         if (s.simName) loadTakenSlotsForSim(s.simName, itemDate);
       });
@@ -3068,7 +3094,7 @@ export default function OrderDetailPage() {
                                           }}
                                           className="w-full text-xs font-bold text-gray-900 bg-gray-50 border border-gray-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-orange-500 cursor-pointer"
                                         >
-                                          {availableSimulators.map((s) => (
+                                          {getAllowedSimulatorsForTicket(selectedTarget).map((s) => (
                                             <option key={s.id} value={s.name}>
                                               {s.name} {s.category ? `(${s.category})` : ""}
                                             </option>
@@ -3857,7 +3883,9 @@ export default function OrderDetailPage() {
                                       }}
                                       className="w-full text-xs font-bold text-gray-900 bg-white border border-gray-300 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-orange-500 cursor-pointer"
                                     >
-                                      {availableSimulators.map((s) => (
+                                      {getAllowedSimulatorsForTicket(
+                                        upgradeTicketsList.find(t => t.id === simModalItem.ticket_id)
+                                      ).map((s) => (
                                         <option key={s.id} value={s.name}>
                                           {s.name} {s.category ? `(${s.category})` : ""}
                                         </option>

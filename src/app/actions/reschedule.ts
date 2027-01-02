@@ -20,6 +20,7 @@ import { hasUserPermission } from "@/lib/permissions";
 import { formatOrderNumber } from "@/lib/order-utils";
 import { matchesBookingDate } from "@/lib/slot-time-utils";
 import { sendBookingConfirmationEmail } from "@/lib/email";
+import { sendRescheduleLinkWhatsApp } from "@/lib/whatsapp";
 
 function getBaseUrl(): string {
   return (
@@ -111,12 +112,30 @@ export async function createAndSendRescheduleLinkAction(bookingId: number) {
       }
     }
 
+    let whatsappSent = false;
+    let whatsappError: string | undefined;
+    if (booking.customer_phone) {
+      const waRes = await sendRescheduleLinkWhatsApp({
+        customerName: booking.customer_name || "Guest",
+        customerPhone: booking.customer_phone,
+        orderCode,
+        currentDate: booking.booking_date,
+        currentTimeSlot: booking.time_slot,
+        rescheduleUrl,
+        expiryText: "48 hours",
+      });
+      whatsappSent = waRes.success;
+      whatsappError = waRes.error;
+    }
+
     return {
       success: true as const,
       token,
       rescheduleUrl,
       waMeUrl,
       emailSent,
+      whatsappSent,
+      whatsappError,
       expiresAt: link.expires_at,
       orderCode,
       customerName: booking.customer_name || "Guest",

@@ -767,3 +767,66 @@ export async function sendOtpWhatsApp(phone: string, otp: string, username: stri
     return { success: false, error: err.message || "Failed to send OTP WhatsApp" };
   }
 }
+
+export async function sendRescheduleLinkWhatsApp(params: {
+  customerName: string;
+  customerPhone: string;
+  orderCode: string;
+  currentDate: string;
+  currentTimeSlot: string;
+  rescheduleUrl: string;
+  expiryText?: string;
+}): Promise<{ success: boolean; error?: string; templateName: string }> {
+  const templateName = (process.env.INTERAKT_RESCHEDULE_TEMPLATE_NAME || "havoc_reschedule_link").trim();
+  const interaktKey = process.env.INTERAKT_API_KEY;
+  if (!interaktKey) {
+    return { success: false, error: "INTERAKT_API_KEY not configured", templateName };
+  }
+
+  const digits = (params.customerPhone || "").replace(/\D/g, "");
+  if (digits.length < 10) {
+    return { success: false, error: "Invalid phone number", templateName };
+  }
+
+  const phoneNumber = digits.length > 10 ? digits.slice(-10) : digits;
+  const countryCode = digits.length > 10 ? `+${digits.slice(0, digits.length - 10)}` : "+91";
+  const authHeader = interaktKey.startsWith("Basic ") ? interaktKey : `Basic ${interaktKey}`;
+  const cleanOrderCode = (params.orderCode || "").replace(/^#/, "");
+  const dateSlotStr = [params.currentDate, params.currentTimeSlot].filter(Boolean).join(" • ") || "Scheduled Slot";
+
+  try {
+    const response = await fetch("https://api.interakt.ai/v1/public/message/", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: authHeader,
+      },
+      body: JSON.stringify({
+        countryCode,
+        phoneNumber,
+        type: "Template",
+        template: {
+          name: templateName,
+          languageCode: "en",
+          bodyValues: [
+            sanitizeWhatsAppTemplateVar(params.customerName || "Racer", 50),
+            sanitizeWhatsAppTemplateVar(cleanOrderCode, 40),
+            sanitizeWhatsAppTemplateVar(dateSlotStr, 60),
+            sanitizeWhatsAppTemplateVar(params.rescheduleUrl, 255),
+            sanitizeWhatsAppTemplateVar(params.expiryText || "48 hours", 30),
+          ],
+        },
+      }),
+    });
+
+    if (!response.ok) {
+      const errText = await response.text();
+      console.warn(`[Interakt Reschedule Link] ${response.status}: ${errText}`);
+      return { success: false, error: `Interakt ${response.status}: ${errText}`, templateName };
+    }
+    return { success: true, templateName };
+  } catch (err: any) {
+    console.error("[Interakt Reschedule Link Error]", err);
+    return { success: false, error: err?.message || "Failed to send reschedule WhatsApp", templateName };
+  }
+}

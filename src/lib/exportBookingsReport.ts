@@ -1097,53 +1097,49 @@ export async function generateBookingsExcelReport(
 
   const allOrders = Array.from(ordersMap.values());
 
-  // Group orders by canonical booking_date so all orders for the same day cluster into 1 tab
+  // Group orders by canonical YYYY-MM-DD using each order's own created_at to infer the year
+  // (prevents "Oct 20" booked in Oct 2026 from becoming "2027-10-20" in Jan 2027)
+  const inferOrderYmd = (order: OrderData): string => {
+    const raw = (order.date || "").trim();
+    if (!raw || raw === "UNASSIGNED") return "UNASSIGNED";
+    if (/\b20\d{2}\b/.test(raw)) {
+      return normalizeDateToYmd(raw) || raw;
+    }
+    let anchorYear = new Date().getFullYear();
+    let anchorMonth = new Date().getMonth();
+    const earliest = order.items
+      .map((it) => (it.created_at ? new Date(it.created_at) : null))
+      .filter((d): d is Date => Boolean(d && !isNaN(d.getTime()) && d.getFullYear() >= 2020))
+      .sort((a, b) => a.getTime() - b.getTime())[0];
+    if (earliest) {
+      anchorYear = earliest.getFullYear();
+      anchorMonth = earliest.getMonth();
+    }
+    const parsed = parseBookingDate(raw, anchorYear);
+    if (!parsed) return normalizeDateToYmd(raw) || raw;
+    let finalYear = anchorYear;
+    if (anchorMonth >= 9 && parsed.getMonth() <= 2) {
+      finalYear = anchorYear + 1;
+    }
+    const m = String(parsed.getMonth() + 1).padStart(2, "0");
+    const d = String(parsed.getDate()).padStart(2, "0");
+    return `${finalYear}-${m}-${d}`;
+  };
+
   const dateGroups = new Map<string, OrderData[]>();
   for (const order of allOrders) {
-    const dKey = normalizeDateToYmd(order.date) || order.date || "UNASSIGNED";
+    const dKey = inferOrderYmd(order);
     if (!dateGroups.has(dKey)) {
       dateGroups.set(dKey, []);
     }
     dateGroups.get(dKey)!.push(order);
   }
 
-  // Infer accurate reference year PER date group using the bookings' own created_at timestamps
-  // (Prevents e.g. Oct 2026 bookings from being treated as Oct 2027 when the current year is 2027)
-  const inferYearForDateKey = (dateKey: string): number => {
-    const fallbackYear = new Date().getFullYear();
-    const createdCandidates: Date[] = [];
-    for (const b of bookings) {
-      if ((b.booking_date || "UNASSIGNED").trim() !== dateKey) continue;
-      if (b.created_at) {
-        const cd = new Date(b.created_at);
-        if (!isNaN(cd.getTime()) && cd.getFullYear() >= 2020) {
-          createdCandidates.push(cd);
-        }
-      }
-    }
-    if (createdCandidates.length === 0) return fallbackYear;
-    // Use the earliest created_at for this dateKey as the anchor year
-    createdCandidates.sort((a, b) => a.getTime() - b.getTime());
-    const anchor = createdCandidates[0];
-    const anchorYear = anchor.getFullYear();
-    const anchorMonth = anchor.getMonth();
-
-    // If booking_date is "Jan 02" (month 0) and it was created in Dec 2026 (month 11),
-    // it belongs to the NEXT calendar year (2027).
-    const parsedWithAnchor = parseBookingDate(dateKey, anchorYear);
-    const hasExplicitYear = /\b20\d{2}\b/.test(dateKey);
-    if (parsedWithAnchor && !hasExplicitYear) {
-      const bookingMonth = parsedWithAnchor.getMonth();
-      if (anchorMonth >= 9 && bookingMonth <= 2) {
-        return anchorYear + 1;
-      }
-    }
-    return anchorYear;
-  };
-
+  // Extract explicit year directly from the canonical YYYY-MM-DD key
   const detectedYearByDate = new Map<string, number>();
   for (const dKey of dateGroups.keys()) {
-    detectedYearByDate.set(dKey, inferYearForDateKey(dKey));
+    const ym = dKey.match(/^(\d{4})-/);
+    detectedYearByDate.set(dKey, ym ? parseInt(ym[1], 10) : new Date().getFullYear());
   }
 
   // Reference timestamps for today and previous day (yesterday)

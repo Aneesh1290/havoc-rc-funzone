@@ -1107,16 +1107,43 @@ export async function generateBookingsExcelReport(
     dateGroups.get(dKey)!.push(order);
   }
 
-  // Determine reference year from bookings (e.g. 2026 from created_at)
-  let detectedYear = new Date().getFullYear();
-  for (const b of bookings) {
-    if (b.created_at) {
-      const y = new Date(b.created_at).getFullYear();
-      if (!isNaN(y) && y >= 2020) {
-        detectedYear = y;
-        break;
+  // Infer accurate reference year PER date group using the bookings' own created_at timestamps
+  // (Prevents e.g. Oct 2026 bookings from being treated as Oct 2027 when the current year is 2027)
+  const inferYearForDateKey = (dateKey: string): number => {
+    const fallbackYear = new Date().getFullYear();
+    const createdCandidates: Date[] = [];
+    for (const b of bookings) {
+      if ((b.booking_date || "UNASSIGNED").trim() !== dateKey) continue;
+      if (b.created_at) {
+        const cd = new Date(b.created_at);
+        if (!isNaN(cd.getTime()) && cd.getFullYear() >= 2020) {
+          createdCandidates.push(cd);
+        }
       }
     }
+    if (createdCandidates.length === 0) return fallbackYear;
+    // Use the earliest created_at for this dateKey as the anchor year
+    createdCandidates.sort((a, b) => a.getTime() - b.getTime());
+    const anchor = createdCandidates[0];
+    const anchorYear = anchor.getFullYear();
+    const anchorMonth = anchor.getMonth();
+
+    // If booking_date is "Jan 02" (month 0) and it was created in Dec 2026 (month 11),
+    // it belongs to the NEXT calendar year (2027).
+    const parsedWithAnchor = parseBookingDate(dateKey, anchorYear);
+    const hasExplicitYear = /\b20\d{2}\b/.test(dateKey);
+    if (parsedWithAnchor && !hasExplicitYear) {
+      const bookingMonth = parsedWithAnchor.getMonth();
+      if (anchorMonth >= 9 && bookingMonth <= 2) {
+        return anchorYear + 1;
+      }
+    }
+    return anchorYear;
+  };
+
+  const detectedYearByDate = new Map<string, number>();
+  for (const dKey of dateGroups.keys()) {
+    detectedYearByDate.set(dKey, inferYearForDateKey(dKey));
   }
 
   // Reference timestamps for today and previous day (yesterday)
@@ -1124,10 +1151,10 @@ export async function generateBookingsExcelReport(
   const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
   const startOfYesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1).getTime();
 
-  // Sort distinct dates chronologically using accurate timestamps
+  // Sort distinct dates chronologically using accurate per-date timestamps
   const allSortedDates = Array.from(dateGroups.keys()).sort((a, b) => {
-    const metaA = formatFullDateBanner(a, undefined, detectedYear);
-    const metaB = formatFullDateBanner(b, undefined, detectedYear);
+    const metaA = formatFullDateBanner(a, undefined, detectedYearByDate.get(a));
+    const metaB = formatFullDateBanner(b, undefined, detectedYearByDate.get(b));
     return metaA.sortTimestamp - metaB.sortTimestamp;
   });
 
@@ -1136,7 +1163,7 @@ export async function generateBookingsExcelReport(
   const presentAndFutureDates: string[] = [];
 
   for (const dKey of allSortedDates) {
-    const parsed = parseBookingDate(dKey, detectedYear);
+    const parsed = parseBookingDate(dKey, detectedYearByDate.get(dKey));
     if (!parsed) {
       // Keep unassigned or custom labels in present/future
       presentAndFutureDates.push(dKey);
@@ -1153,7 +1180,7 @@ export async function generateBookingsExcelReport(
   // Include 2 consecutive past dates (e.g. T-2 and T-1, or the 2 most recent past dates with bookings)
   const startOfTwoDaysAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 2).getTime();
   const calendarTwoPastDates = pastDates.filter(dKey => {
-    const parsed = parseBookingDate(dKey, detectedYear);
+    const parsed = parseBookingDate(dKey, detectedYearByDate.get(dKey));
     if (!parsed) return false;
     const dateMidnight = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate()).getTime();
     return dateMidnight >= startOfTwoDaysAgo && dateMidnight < startOfToday;
@@ -1193,7 +1220,7 @@ export async function generateBookingsExcelReport(
   const usedTabNames = new Set<string>(["All Bookings"]);
 
   for (const dateKey of sortedDates) {
-    const { bannerTitle, sheetTabName } = formatFullDateBanner(dateKey, reportTitle, detectedYear);
+    const { bannerTitle, sheetTabName } = formatFullDateBanner(dateKey, reportTitle, detectedYearByDate.get(dateKey));
 
     // Ensure tab name is unique and valid for Excel (max 31 chars, no invalid chars : \ / ? * [ ])
     let cleanTab = sheetTabName.replace(/[:\\/?*\[\]]/g, "_").slice(0, 31);
